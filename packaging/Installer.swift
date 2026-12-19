@@ -4,12 +4,14 @@ import AppKit
 let fm = FileManager.default
 let home = fm.homeDirectoryForCurrentUser
 let apps = home.appendingPathComponent("Applications")
+let clap = home.appendingPathComponent("Library/Audio/Plug-Ins/CLAP")
 let standard = home.appendingPathComponent("Library/Audio/Plug-Ins/VST3")
 let payload = Bundle.main.resourceURL!.appendingPathComponent("Payload")
-let names = ["Foundry.vst3", "FoundryMulti.vst3", "Foundry.app"]
+let version = Bundle.main.infoDictionary!["CFBundleVersion"] as! String
+let names = ["Foundry.vst3", "FoundryMulti.vst3", "Foundry-" + version + ".clap", "FoundryMulti-" + version + ".clap", "Foundry.app"]
 
 func install(_ folder: URL) throws {
-    let paths = names.map { ($0, ($0 == "Foundry.app" ? apps : folder).appendingPathComponent($0)) }
+    let paths = names.map { ($0, ($0 == "Foundry.app" ? apps : ($0.hasSuffix(".clap") ? clap : folder)).appendingPathComponent($0)) }
     for (name, dest) in paths {
         let source = payload.appendingPathComponent(name)
         guard let id = Bundle(url: source)?.bundleIdentifier,
@@ -45,7 +47,7 @@ while true {
     let prompt = NSAlert()
     prompt.messageText = "Where should Foundry install the VST3 plug-ins?"
     prompt.informativeText = "Choose a folder your DAW scans for Foundry and Foundry Multi.\n\n" +
-        folder.path + "\n\nThe standalone app goes in ~/Applications."
+        folder.path + "\n\nCLAP plug-ins go in ~/Library/Audio/Plug-Ins/CLAP. The standalone app goes in ~/Applications."
     prompt.addButton(withTitle: "Install")
     prompt.addButton(withTitle: "Choose Folder…")
     prompt.addButton(withTitle: "Cancel")

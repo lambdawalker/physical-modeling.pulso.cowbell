@@ -1,5 +1,7 @@
 # Foundry
 
+**[▶ Play Foundry in your browser](https://lambdawalker.github.io/physical-modeling.pulso.cowbell/play/)** · [Download desktop plug-ins](https://github.com/lambdawalker/physical-modeling.pulso.cowbell/releases/latest)
+
 Play a physically modeled salsa cowbell by choosing **where the stick lands, how hard it hits and when your hand damps the ring**. Front, Bend and Side are three playable areas on one vibrating shell. The classic five keys per bell are still available. Build a rack of up to 13 bells and arrange two-bar phrases.
 
 [Try the surface](#playing-by-position) · [Hear nine strikes](Demos/Surface-XY.wav) · [How a strike works](docs/strike-model.md)
@@ -267,4 +269,12 @@ Open **Outputs**, leave **Independent outs** on and click the route name. Each n
 
 Select **Live stage** on the current strip to activate B. If the host shows fewer than 27 pairs, rescan Multi and enable the additional returns. To restore the older split layout, select **By instrument**.
 
-[Strike model](docs/strike-model.md) · [Controls and IR formats](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/main/docs/Modeling.md) · [Compare takes in Escenario](https://github.com/lambdawalker/physical-modeling.pulso/blob/main/docs/escenario.md#compare-and-listen)
+[Strike model](docs/strike-model.md) · [Controls and IR formats](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/ec27d68c22d656b78c34bd9b44091cb41d8d22b0/docs/Modeling.md) · [Compare takes in Escenario](https://github.com/lambdawalker/physical-modeling.pulso/blob/main/docs/escenario.md#compare-and-listen)
+
+## CLAP and browser builds
+
+The shared build produces stereo and Multi CLAP alongside VST3 (`make -C Source clap-versioned` and `make -C Source MULTI=1 clap-versioned`). Installers include CLAP in the platform standard location; separate CLAP ZIPs are also produced.
+
+For the browser build, activate Emscripten 4.0.22 and run `scripts/web.sh --sdk /path/to/webaudiomodules-sdk`. Serve `dist/web/Foundry` over HTTPS or localhost, then open `index.html`. Compatible WAM 2 hosts load `index.js`. This first web edition has stereo audio, MIDI, parameter controls and version-specific JSON presets; native 3D editing and imported impulse responses are not yet exposed. See [web build details](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/ec27d68c22d656b78c34bd9b44091cb41d8d22b0/docs/Web.md).
+
+After the Pages workflow deploys this revision, [play Foundry in your browser](https://lambdawalker.github.io/physical-modeling.pulso.cowbell/play/).
