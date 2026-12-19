@@ -2,6 +2,10 @@ Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "FileFunc.nsh"
+!include "WordFunc.nsh"
+Var OldVersion
+Var OldSuffix
+Var RemovePrevious
 Var VSTDir
 Var OldVSTDir
 Name "Foundry"
@@ -35,6 +39,13 @@ Function .onInit
     Abort
   ${EndIf}
   ReadRegStr $OldVSTDir HKCU "${UninstallKey}" "VST3Dir"
+  StrCpy $RemovePrevious "0"
+  ReadRegStr $OldVersion HKCU "${UninstallKey}" "DisplayVersion"
+  ReadRegStr $0 HKCU "${UninstallKey}" "VersionedVST3"
+  StrCpy $OldSuffix ""
+  ${If} $0 == "1"
+    StrCpy $OldSuffix "-$OldVersion"
+  ${EndIf}
   StrCpy $VSTDir "$OldVSTDir"
   ${If} $VSTDir == ""
     StrCpy $VSTDir "$LOCALAPPDATA\Programs\Common\VST3"
@@ -43,6 +54,11 @@ Function .onInit
   ${GetOptions} $0 "/VST3DIR=" $1
   ${IfNot} ${Errors}
     StrCpy $VSTDir "$1"
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $0 "/REMOVEPREVIOUS" $1
+  ${IfNot} ${Errors}
+    StrCpy $RemovePrevious "1"
   ${EndIf}
   ClearErrors
 FunctionEnd
@@ -70,16 +86,24 @@ FunctionEnd
 
 Section "Install"
   Call CheckVSTDir
-  SetOutPath "$VSTDir\Foundry.vst3\Contents\x86_64-win"
-  File "..\bin\windows\Foundry.vst3\Contents\x86_64-win\Foundry.vst3"
-  SetOutPath "$VSTDir\FoundryMulti.vst3\Contents\x86_64-win"
-  File "..\bin\windows\FoundryMulti.vst3\Contents\x86_64-win\FoundryMulti.vst3"
-  ${If} $OldVSTDir != ""
-  ${AndIf} $OldVSTDir != $VSTDir
-    !insertmacro RemovePlugin "$OldVSTDir" Foundry
-    !insertmacro RemovePlugin "$OldVSTDir" FoundryMulti
+  ${If} $OldVersion != ""
+  ${AndIf} $OldVSTDir != ""
+    ${VersionCompare} "$OldVersion" "${VERSION}" $2
+    ${If} $2 == 2
+      IfSilent +3
+      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Remove the previous Foundry $OldVersion VST3 pair after updating? Existing projects may need it. Choose No to keep both versions." IDNO +2
+      StrCpy $RemovePrevious "1"
+    ${Else}
+      StrCpy $RemovePrevious "0"
+    ${EndIf}
+  ${Else}
+    StrCpy $RemovePrevious "0"
   ${EndIf}
-  WriteRegStr HKCU "${UninstallKey}" "VST3Dir" "$VSTDir"
+  ClearErrors
+  SetOutPath "$VSTDir\Foundry-${VERSION}.vst3\Contents\x86_64-win"
+  File "..\bin\windows\Foundry-${VERSION}.vst3\Contents\x86_64-win\Foundry-${VERSION}.vst3"
+  SetOutPath "$VSTDir\FoundryMulti-${VERSION}.vst3\Contents\x86_64-win"
+  File "..\bin\windows\FoundryMulti-${VERSION}.vst3\Contents\x86_64-win\FoundryMulti-${VERSION}.vst3"
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File "..\Source\standalone\out\Foundry.exe"
@@ -88,6 +112,12 @@ Section "Install"
   File "..\Source\standalone\PLAY.txt"
   File "..\Source\fit1.txt"
   File "..\Source\calibrate.py"
+  ${If} ${Errors}
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+  WriteRegStr HKCU "${UninstallKey}" "VST3Dir" "$VSTDir"
+  WriteRegStr HKCU "${UninstallKey}" "VersionedVST3" "1"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Foundry.lnk" "$INSTDIR\Foundry.exe"
   WriteRegStr HKCU "${UninstallKey}" "DisplayName" "Foundry Cowbell"
@@ -96,12 +126,21 @@ Section "Install"
   WriteRegStr HKCU "${UninstallKey}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
   WriteRegDWORD HKCU "${UninstallKey}" "NoModify" 1
   WriteRegDWORD HKCU "${UninstallKey}" "NoRepair" 1
+  ${If} $OldVersion == "${VERSION}"
+  ${AndIf} $OldVSTDir != "$VSTDir"
+  ${AndIf} $OldVSTDir != ""
+    StrCpy $RemovePrevious "1"
+  ${EndIf}
+  ${If} $RemovePrevious == "1"
+    !insertmacro RemovePlugin "$OldVSTDir" "Foundry$OldSuffix"
+    !insertmacro RemovePlugin "$OldVSTDir" "FoundryMulti$OldSuffix"
+  ${EndIf}
 SectionEnd
 Section "Uninstall"
   ReadRegStr $VSTDir HKCU "${UninstallKey}" "VST3Dir"
   ${If} $VSTDir != ""
-    !insertmacro RemovePlugin "$VSTDir" Foundry
-    !insertmacro RemovePlugin "$VSTDir" FoundryMulti
+    !insertmacro RemovePlugin "$VSTDir" "Foundry-${VERSION}"
+    !insertmacro RemovePlugin "$VSTDir" "FoundryMulti-${VERSION}"
   ${EndIf}
   SetShellVarContext current
   Delete "$SMPROGRAMS\Foundry.lnk"

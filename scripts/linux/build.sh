@@ -38,5 +38,5 @@ if [[ "$target" == vst3 || "$target" == all ]]; then
     make -C Source -j"${JOBS:-2}" vst3
     make -C Source -j"${JOBS:-2}" MULTI=1 vst3
     uv run scripts/check-vst3.py bin
-    echo "Built bin/Foundry.vst3 and bin/FoundryMulti.vst3"
+    echo "Built bin/Foundry-3.7.0.vst3 and bin/FoundryMulti-3.7.0.vst3"
 fi

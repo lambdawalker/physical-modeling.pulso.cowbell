@@ -1,6 +1,7 @@
 #include <bit>
 // SPDX-License-Identifier: MIT
 #include "DistrhoPlugin.hpp"
+#include "vendor/pulso/common/include/pm/vst3/identity.hpp"
 #include "Engine.hpp"
 #include "vendor/pulso/common/include/pm/midi/order.hpp"
 #include <cstdio>
@@ -37,7 +38,14 @@ public:
     const char* getLabel() const override {return "Foundry";}
     const char* getMaker() const override {return "Foundry";}
     const char* getLicense() const override {return "MIT";}
-    uint32_t getVersion() const override {return d_version(3,6,0);}
+    const char* getName() const override {
+        static const auto name = pm::vst3::display(DISTRHO_PLUGIN_NAME, getVersion());
+        return name.data();
+    }
+    int64_t getUniqueId() const override {
+        return pm::vst3::id(getVersion(), DISTRHO_PLUGIN_NUM_OUTPUTS > 2);
+    }
+    uint32_t getVersion() const override {return d_version(3,7,0);}
 #ifdef FOUNDRY_MULTI
     void initPortGroup(uint32_t i,PortGroup& g) override{
         const char* names[]={"Bell_1","Bell_2","Bell_3","Bell_4","Room","Bell_5","Bell_6","Bell_7","Bell_8","Bell_9","Bell_10","Bell_11","Bell_12","Bell_13","Mic_B_1","Mic_B_2","Mic_B_3","Mic_B_4","Mic_B_5","Mic_B_6","Mic_B_7","Mic_B_8","Mic_B_9","Mic_B_10","Mic_B_11","Mic_B_12","Mic_B_13"};

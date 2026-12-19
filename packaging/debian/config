@@ -2,4 +2,7 @@
 set -e
 . /usr/share/debconf/confmodule
 db_input high foundry-cowbell/vst3-dir || true
+if [ -n "${2:-}" ]; then
+    db_input high foundry-cowbell/keep-previous || true
+fi
 db_go || true
