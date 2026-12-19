@@ -28,3 +28,23 @@
 #define DISTRHO_UI_USER_RESIZABLE 1
 #define DISTRHO_UI_FILE_BROWSER 1
 #define DISTRHO_PLUGIN_WANT_TIMEPOS 1
+
+// Exact versions coexist in CLAP hosts; VST3 identities remain unchanged.
+#ifndef PULSO_CLAP_VERSION
+#define PULSO_CLAP_VERSION "development"
+#endif
+#ifdef FOUNDRY_MULTI
+#define DISTRHO_PLUGIN_CLAP_ID "music.pulso.foundry.multi.v" PULSO_CLAP_VERSION
+#else
+#define DISTRHO_PLUGIN_CLAP_ID "music.pulso.foundry.v" PULSO_CLAP_VERSION
+#endif
+#define DISTRHO_PLUGIN_CLAP_FEATURES "instrument", "drum", "stereo"
+
+#ifdef DISTRHO_PLUGIN_TARGET_CLAP
+#undef DISTRHO_PLUGIN_NAME
+#ifdef FOUNDRY_MULTI
+#define DISTRHO_PLUGIN_NAME "Foundry Multi " PULSO_CLAP_VERSION
+#else
+#define DISTRHO_PLUGIN_NAME "Foundry " PULSO_CLAP_VERSION
+#endif
+#endif
