@@ -24,6 +24,10 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector('canvas').clientWidth>100&&window.draws>0);
   const read=id=>page.evaluate(async id=>(await testNode.getParameterValues(false,id))[id].value,id);
   const count=()=>page.locator('.bell-count output').textContent();
+  await page.evaluate(()=>Promise.all(['16px Alata','600 13px "Instrument Sans"','500 11px "Spline Sans Mono"','16px "Material Symbols Outlined"'].map(font=>document.fonts.load(font))));
+  assert(await page.evaluate(()=>[...document.fonts].every(font=>font.status!=='error')),'Bundled reference fonts load');
+  const resonance=page.getByRole('button',{name:'Resonance preview',exact:true});
+  await resonance.click();assert.equal(await resonance.getAttribute('aria-pressed'),'true');await resonance.click();assert.equal(await resonance.getAttribute('aria-pressed'),'false');
   const before=await read('0');
   await page.getByRole('button',{name:/Select bell 2:/}).click();await page.getByRole('button',{name:'Play',exact:true}).click();
   await page.locator('.controls-panel .knob[data-base="40"]').waitFor();
@@ -35,22 +39,28 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:/Select bell 1:/}).click();
   await page.locator('.aim-x').fill('80');await page.locator('.aim-x').press('Enter');await page.locator('.aim-y').fill('42');await page.locator('.aim-y').press('Enter');
   await page.locator('.aim-pad').focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('.aim-x').inputValue(),'81');
-  await page.locator('.aim-face').selectOption('3');assert.equal(await page.locator('.aim-face').inputValue(),'3');assert.equal(await page.locator('.focus-bell').textContent(),'Show rack','Choosing a surface uses the native focused camera');
-  await page.locator('.aim-shape').selectOption('1');await page.waitForFunction(()=>getComputedStyle(document.querySelector('.aim-variation')).borderRadius==='0px');
+  await page.getByRole('button',{name:'Bend',exact:true}).click();assert.equal(await page.locator('.aim-face').inputValue(),'3');assert.equal(await page.locator('.focus-bell').getAttribute('aria-label'),'Show rack','Choosing a surface uses the native focused camera');
+  await page.getByRole('button',{name:'Rectangle shape',exact:true}).click();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.aim-variation')).borderRadius==='0px');
   await page.evaluate(()=>window.peak=0);await page.getByRole('button',{name:'Strike',exact:true}).click();await page.waitForFunction(()=>window.peak>1e-6);
   await page.getByRole('button',{name:'All',exact:true}).click();
   for(const group of ['Hand bloom','Edge','Contact','FX','Model / I/O']){await page.getByRole('combobox',{name:'More control groups'}).selectOption(group);assert(await page.locator('.controls-panel .knob').count()>0,`${group} has real controls`);}
   await page.getByRole('button',{name:'Library',exact:true}).click();assert(await page.locator('.library-panel').isVisible());
-  await page.getByRole('button',{name:'All',exact:true}).click();
+  await page.getByRole('button',{name:'All',exact:true}).click();assert((await page.locator('.controls-panel .knob').count())>24,'All controls mounted without pagination');assert.equal(await page.locator('.paging').count(),0);
+  // Every control is reachable inside the panel, without growing the page.
+  const last=page.locator('.controls-panel .knob').last();await last.scrollIntoViewIfNeeded();
+  assert(await last.isVisible());const lastBox=await last.boundingBox(),panelBox=await page.locator('.controls-scroll').boundingBox();assert(lastBox.y+lastBox.height<=panelBox.y+panelBox.height+1);
+  await page.locator('.controls-scroll').evaluate(el=>el.scrollTop=0);
+  const ring=await page.locator('.controls-panel .concentric').first().boundingBox();assert.equal(ring.width,56);assert.equal(ring.height,56);
   const width=page.getByRole('separator',{name:'Stage width'});await width.focus();await page.keyboard.press('ArrowRight');assert.equal(await width.getAttribute('aria-valuenow'),'50');
   const height=page.getByRole('separator',{name:'Workspace height'});await height.focus();await page.keyboard.press('ArrowDown');assert.equal(await height.getAttribute('aria-valuenow'),'450');
   const saved=await page.evaluate(async()=>{window.originalNode=testNode;return testNode.getParameterValues(false,'0','10','6');});
   for(const [width,height]of [[1280,1000],[390,844],[320,844],[752,1100],[844,390]]){
    await page.setViewportSize({width,height});await page.waitForTimeout(180);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`No horizontal page overflow at ${width}×${height}`);
+   assert(await page.evaluate(()=>document.documentElement.scrollHeight<=Math.max(innerHeight,document.querySelector('main').getBoundingClientRect().height)+1),'Hidden knob labels do not enlarge the page');
    const portrait=width<=900&&height>width;
    await page.waitForFunction(portrait=>!!document.querySelector('.portrait-dock-host .gesture-dock')===portrait,portrait);
-   const canvas=await page.locator('canvas').boundingBox();assert(canvas.width>60&&canvas.height>30,'Visible stage has a drawable size');assert(Math.abs(canvas.width/canvas.height-604/376)<.02,'Scene projection is not stretched');
+   const canvas=await page.locator('canvas').boundingBox();assert(canvas.width>60&&canvas.height>30,'Visible stage has a drawable size');assert(Math.abs(canvas.width/canvas.height-604/376)<.02,'Scene projection is not stretched');const stage=await page.locator('.stage-canvas').boundingBox();assert(canvas.width>=stage.width-1&&canvas.height>=stage.height-1,'3D covers the whole container');
    await page.locator('.stage-panel>summary').click();await page.waitForFunction(()=>document.querySelector('.foundry-instrument').classList.contains('stage-collapsed'));
    assert.equal(await page.locator('.gesture-dock').isVisible(),!portrait,'Portrait collapse hides its stage dock; landscape retains it');
    await page.waitForTimeout(100);const draws=await page.evaluate(()=>window.draws);await page.waitForTimeout(180);assert.equal(await page.evaluate(()=>window.draws),draws,'Collapsed scene stops WebGL drawing');

@@ -59,6 +59,7 @@ void browserAction(int action,float value,float other) override {
     case 8: if(!wk.rack)pose.resetView();wk.rack=!wk.rack;break;
     case 9: pose.resetView();break;
     case 10: pose.vibrate=!pose.vibrate;break;
+    case 11: wk.view=wk.view==2?1:2;break;
     default:return;
     }
     values=wk.values();active=-1;preview();repaint();

@@ -269,13 +269,13 @@ Open **Outputs**, leave **Independent outs** on and click the route name. Each n
 
 Select **Live stage** on the current strip to activate B. If the host shows fewer than 27 pairs, rescan Multi and enable the additional returns. To restore the older split layout, select **By instrument**.
 
-[Strike model](docs/strike-model.md) · [Controls and IR formats](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/4793c173bdc22943f0391d5e5a1a9505a612b540/docs/Modeling.md) · [Compare takes in Escenario](https://github.com/lambdawalker/physical-modeling.pulso/blob/main/docs/escenario.md#compare-and-listen)
+[Strike model](docs/strike-model.md) · [Controls and IR formats](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/cf6262e8f6802998d3b8003401621a05d9322520/docs/Modeling.md) · [Compare takes in Escenario](https://github.com/lambdawalker/physical-modeling.pulso/blob/main/docs/escenario.md#compare-and-listen)
 
 ## CLAP and browser builds
 
 The shared build produces stereo and Multi CLAP alongside VST3 (`make -C Source clap-versioned` and `make -C Source MULTI=1 clap-versioned`). Installers include CLAP in the platform standard location; separate CLAP ZIPs are also produced.
 
-For the browser build, activate Emscripten 4.0.22 and run `scripts/web.sh --sdk /path/to/webaudiomodules-sdk`. Serve `dist/web/Foundry` over HTTPS or localhost, then open `index.html`. Compatible WAM 2 hosts load `index.js`. Choose Native UI for the full portable editor, or HTML + WebGL (preview) for responsive concentric HTML knobs (amber value / teal variation) and GPU-rendered Art models. Both views use the same AudioWorklet and retain sound settings when switching. Direct links accept `?view=native` and `?view=html`. Hardware MIDI, WAV import and shared JSON presets are available; pattern editing and browser-local kits remain in Native UI. The earlier plain HTML editor remains at `wam.html`; WAM hosts still use its accessible controls. See [web build details](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/4793c173bdc22943f0391d5e5a1a9505a612b540/docs/Web.md).
+For the browser build, activate Emscripten 4.0.22 and run `scripts/web.sh --sdk /path/to/webaudiomodules-sdk`. Serve `dist/web/Foundry` over HTTPS or localhost, then open `index.html`. Compatible WAM 2 hosts load `index.js`. Choose Native UI for the full portable editor, or HTML + WebGL (preview) for responsive concentric HTML knobs (amber value / teal variation) and GPU-rendered Art models. Both views use the same AudioWorklet and retain sound settings when switching. Direct links accept `?view=native` and `?view=html`. Hardware MIDI, WAV import and shared JSON presets are available; pattern editing and browser-local kits remain in Native UI. The earlier plain HTML editor remains at `wam.html`; WAM hosts still use its accessible controls. See [web build details](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/cf6262e8f6802998d3b8003401621a05d9322520/docs/Web.md).
 
 After the Pages workflow deploys this revision, [play Foundry in your browser](https://lambdawalker.github.io/physical-modeling.pulso.cowbell/play/).
 
@@ -288,20 +288,31 @@ landscape and collapsed-stage sketches. Select a bell from the slot strip,
 change its actual native profile, or add/remove bells with the count buttons.
 Play, Shell, Mallet, Player, Mix and Groove show the selected bell's native
 control groups. More includes Hand bloom, Edge, Contact, microphone, room,
-model and effects controls. Search still reaches every exposed parameter.
+model and effects controls. All controls in the selected group remain mounted
+in one scrollable panel, with no pages. Search reaches every exposed parameter.
+
+The controls reuse the sketches' 56 px concentric geometry, 28 px hub, separate
+amber/teal triangular pointers, compact CC strip and inline editable values.
+The original Alata, Instrument Sans and Spline Sans Mono fonts, Material Symbols,
+and inline SVG icons are bundled locally; no runtime font/CDN request is needed.
+Font licenses are in `web/font-licenses/` and included in the font stylesheet.
+Real engine parameters retain their names and ranges.
 
 In landscape, drag the separators to adjust stage width and workspace height;
 focused separators also accept arrow keys and Home/End. Portrait stacks the
 stage and controls, with the gesture/position/grip dock next to the stage on
-tablets and beneath it on phones. Collapse 3D to give the controls more space;
+tablets and phones, moving beneath it only on the narrowest screens. Collapse 3D to give the controls more space;
 portrait also folds the performance dock. The piano remains playable, and
-expanding restores the current camera. Layout preferences stay in local browser
+expanding restores the current camera. The WebGL canvas covers the stage,
+cropping to fit while preserving its aspect ratio and native hit coordinates. Layout preferences stay in local browser
 storage. Collapsed and offscreen scenes pause rendering without restarting audio.
 
 The performance dock uses the native gesture and grip parameters, independent
 CC assignments, X/Y variation shape and local audition targets. Drag the point,
 type X/Y coordinates, or use arrow keys (Shift moves faster); choose Front,
-Bend or Side and press Strike to audition. Keyboard settings control audition
+Bend or Side and press the mallet icon to audition. The circle/rectangle buttons
+select the native variation shape; the diagonal arrow opens variation settings.
+Stage icons control vibration and resonance previews, focus and reset. Keyboard settings control audition
 velocity. Position and velocity audition settings are editor-local, as in the
 native UI. Preset Save/Load is available under Library; native kit browsing and
 pattern editing remain in Native UI. This layout update is HTML-first; it does
