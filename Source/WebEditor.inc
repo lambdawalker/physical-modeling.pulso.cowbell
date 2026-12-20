@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Browser presentation adapter. Native parameter IDs, profiles and audition
 // targets remain owned by Foundry; no DSP or saved-state format is duplicated.
-pm::ui::KeyEditor browserKeyEditor;
+
 void browserLayout(bool catalog) override {
     EM_ASM({Module.foundryLayout=({bell:$0,count:$1,max:$2,profile:$3,gesture:$4,grip:$5,shape:$6,xDepth:$7,yDepth:$8,velocityDepth:$9,parameterCount:$10,groups:{},slots:[]});},
         wk.bell,slots(wk.a),maxSlots,int(wk.values()[6]),gestureId(wk.bell),wk.base()+8,shapeId(wk.bell),
@@ -10,16 +10,16 @@ void browserLayout(bool catalog) override {
     EM_ASM({Object.assign(Module.foundryLayout,{x:$0,y:$1,velocity:$2,face:$3,rack:!!$4,vibration:!!$5,view:$6});},
         target.point.x,target.point.y,target.velocity,target.point.face,wk.rack,pose.vibrate,wk.view);
     EM_ASM({Module.foundryLayout.camera=({yaw:$0,pitch:$1,zoom:$2,x:$3,y:$4,rack:!!$5});},pose.yaw,pose.pitch,pose.zoom,pose.pan.x,pose.pan.y,wk.rack);
-    if(browserKeyEditor.open()){
-        auto b=wk.book();auto r=browserKeyEditor.selection(b);auto p=b.read(r);auto k=b.type(r.part);char name[24];b.name(r,name);
-        EM_ASM({Module.foundryLayout.key=({note:$0,part:$1,profile:$2,name:UTF8ToString($3),route:$4,layout:$5,mode:$6,full:!!$7,profiles:[],fields:[]});},browserKeyEditor.note,r.part,r.index,name,b.route(browserKeyEditor.note).code(),b.layout(),b.mode(),browserKeyEditor.full);
-        for(int i=0;i<16;i++){b.name({r.part,i},name);EM_ASM({Module.foundryLayout.key.profiles.push(UTF8ToString($0));},name);}
-        for(int i=0;i<pm::play::Fields;i++){
-            EM_ASM({Module.foundryLayout.key.fields.push({value:$0,max:$1,choices:[]});},p.v[i],pm::play::maximum(k,pm::play::Field(i)));
-            if(i==pm::play::Gesture||i==pm::play::Face)for(int j=0;j<=pm::play::maximum(k,pm::play::Field(i));j++){
-                const char* label=i==pm::play::Gesture?pm::play::gesture(k,j):pm::play::surface(k,j);
-                EM_ASM({Module.foundryLayout.key.fields[$0].choices.push(UTF8ToString($1));},i,label);
-            }
+    if(wk.keyEditor.open()){
+        auto b=wk.book();wk.keyEditor.ensure(b);auto& d=wk.keyEditor.draft;
+        EM_ASM({Module.foundryLayout.key=({note:$0,part:$1,profile:$2,layout:$3,revision:$4,error:UTF8ToString($5),profiles:[],layouts:[],bindings:[],specs:[]});},d.note,d.part,d.profile,d.layout,d.revision,d.error.c_str());
+        for(int f=0;f<foundry::execution::Fields;f++){auto s=foundry::execution::specs[f];EM_ASM({Module.foundryLayout.key.specs.push({key:UTF8ToString($0),max:$1,min:$2});},s.key,s.high,s.low);}
+        for(int p=0;p<16;p++){char name[25];b.name({d.part,p},name);auto q=b.recipe(p);
+            EM_ASM({Module.foundryLayout.key.profiles.push({id:$0,name:UTF8ToString($1),values:[]});},p,name);
+            for(int f=0;f<foundry::execution::Fields;f++)EM_ASM({Module.foundryLayout.key.profiles[$0].values.push($1);},p,q[f]);
+        }
+        for(int l=0;l<13;l++)if(b.layoutUsed(l)){char name[25];b.layoutName(l,name);EM_ASM({Module.foundryLayout.key.layouts.push({id:$0,name:UTF8ToString($1)});},l,name);
+            for(int n=0;n<128;n++){auto r=b.routeAt(l,n);if(r.assigned())EM_ASM({Module.foundryLayout.key.bindings.push({layout:$0,note:$1,bell:$2,profile:$3});},l,n,r.part+1,r.index);}
         }
     }
     for(int b=0;b<slots(wk.a);++b){
@@ -93,45 +93,25 @@ void browserAction(int action,float value,float other) override {
     case 13: pose.zoom=std::clamp(value,.25f,4.f);wk.rack=other!=0;break;
     case 14: pose.pan.x=std::clamp(value,-4096.f,4096.f);pose.pan.y=std::clamp(other,-4096.f,4096.f);break;
     case 20: {
-        if(value<0){browserKeyEditor.note=-1;break;}
-        if(value>127)return;
-        int key=int(value),a=wk.keyboardLayout().action(key);
-        browserKeyEditor.choose(a<0?key:noteForAction(wk.a,a),a>=0&&a<5*slots(wk.a)?a/5:wk.bell);break;
+        if(value<0){wk.keyEditor.note=wk.keyEditor.draft.note=-1;break;}
+        if(value>127)return;int key=int(value),a=wk.keyboardLayout().action(key);
+        wk.keyEditor.choose(a<0?key:noteForAction(wk.a,a),a>=0&&a<5*slots(wk.a)?a/5:wk.bell);wk.keyEditor.ensure(wk.book());break;
     }
-    case 21: {
-        auto b=wk.book();if(!browserKeyEditor.open())return;
-        browserKeyEditor.assign(b,{std::clamp(int(value),0,b.slots-1),std::clamp(int(other),0,15)},[&](int id,float v){commit(id,v);});break;
+    case 21: {if(!wk.keyEditor.open())return;auto& d=wk.keyEditor.draft;d.part=std::clamp(int(value),0,slots(wk.a)-1);d.select(wk.book(),int(other));break;}
+    case 22: {if(!wk.keyEditor.open()||value<0||value>12||!wk.book().layoutUsed(int(value)))return;wk.keyEditor.draft.layout=int(value);break;}
+    case 24: {if(!wk.keyEditor.open()||value<0||value>=int(foundry::execution::Fields))return;wk.keyEditor.draft.edit(int(value),other);break;}
+    case 26: {auto& d=wk.keyEditor.draft;d.createProfile=value!=0;d.createLayout=other!=0;if(d.createProfile)d.profileName.clear();if(d.createLayout)d.layoutName.clear();break;}
+    case 27: case 28: { // Packed printable characters, eight words per name.
+        if(!wk.keyEditor.open()||value<0||value>=8||other<0||other>16777215)return;
+        auto& name=action==27?wk.keyEditor.draft.profileName:wk.keyEditor.draft.layoutName;
+        if(value==0)name.clear();unsigned word=unsigned(other);for(int j=0;j<3;j++,word>>=8)if((word&255)>=32&&(word&255)<127)name+=char(word&255);break;
     }
-    case 22: {
-        auto b=wk.book();if(value<0||value>1)return;
-        commit(b.base+int(value),std::clamp(int(other),0,value==0?4:2));break;
+    case 29: {
+        if(!wk.keyEditor.open())return;
+        if(wk.keyEditor.draft.save(wk.book(),[&](int id,float v){commit(id,v);}))wk.keyEditor.note=wk.keyEditor.draft.note=-1;
+        break;
     }
-    case 23: {
-        if(!browserKeyEditor.open())return;
-        auto b=wk.book();auto r=browserKeyEditor.selection(b);auto write=[&](int id,float v){commit(id,v);};
-        if(value==0)browserKeyEditor.assign(b,{},write);
-        else if(value==1)browserKeyEditor.assign(b,{-2},write);
-        else if(value==2)for(int j=0;j<pm::play::Book::words;j++)write(b.base+b.start(r)+j,0);
-        else if(value==3){
-            browserKeyEditor.full=true;
-            for(int i=8;i<16;i++){
-                pm::play::Route dest{r.part,i};int start=b.start(dest);bool used=i==r.index;
-                for(int j=0;j<pm::play::Book::words;j++)used|=b.data[start+j]!=0;
-                for(int j=pm::play::Book::keys;j<pm::play::Book::profiles;j++){int code=int(b.data[j])-2;if(code>=0&&code%16==i&&b.type(code/16)==b.type(r.part))used=true;}
-                if(used)continue;
-                auto p=b.read(r);for(int j=0;j<pm::play::Fields;j++)write(b.base+start+j,p.v[j]+1);
-                browserKeyEditor.assign(b,dest,write);browserKeyEditor.full=false;break;
-            }
-        }break;
-    }
-    case 24: {
-        if(!browserKeyEditor.open()||value<0||value>=int(pm::play::Fields))return;
-        browserKeyEditor.change(wk.book(),pm::play::Field(int(value)),int(other),[&](int id,float v){commit(id,v);});break;
-    }
-    case 25: {
-        if(!browserKeyEditor.open()||value<0||value>3)return;
-        auto b=wk.book();commit(b.base+b.start(browserKeyEditor.selection(b))+pm::play::Fields+int(value),std::clamp(other,0.f,16777215.f));break;
-    }
+    case 30: {if(wk.keyEditor.open())auditionExecution();break;}
     default:return;
     }
     values=wk.values();active=-1;preview();repaint();

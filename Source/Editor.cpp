@@ -23,6 +23,7 @@
 using MidiDrag = pm::ui::FileDrag;
 #include <cstdio>
 
+#include "ExecutionEditor.hpp"
 START_NAMESPACE_DISTRHO
 namespace {
 #include "Controls.hpp"
@@ -73,6 +74,10 @@ struct CairoPainter final : ui::Painter {
                                type==ui::regular?CAIRO_FONT_WEIGHT_NORMAL:CAIRO_FONT_WEIGHT_BOLD);
         cairo_set_font_size(c,ui::sizes[type]);
     }
+    void bitmap(ui::Rect r,const unsigned* pixels) override {
+        auto image=cairo_image_surface_create_for_data(reinterpret_cast<unsigned char*>(const_cast<unsigned*>(pixels)),CAIRO_FORMAT_RGB24,r.w,r.h,r.w*4);
+        cairo_save(c);cairo_set_source_surface(c,image,r.x,r.y);cairo_rectangle(c,r.x,r.y,r.w,r.h);cairo_fill(c);cairo_restore(c);cairo_surface_destroy(image);
+    }
     int measure(const char* s,ui::Type type) override {
         font(type);
         cairo_text_extents_t extents{};
@@ -120,6 +125,7 @@ class Editor final : public UI {
         if(wk.studioPanel.drag<0)endStudio();
     }
     void parameterChanged(uint32_t i,float v) override {
+        if(i>=foundry::execution::first&&i<foundry::execution::end){wk.executionData.set(i,v);dirty=true;repaint();return;}
         auto& model=wk.studioPanel;
         if(model.modelChange(i,v)){
 
@@ -214,10 +220,16 @@ class Editor final : public UI {
         active=-1;preview();play(note%5);
     }
     void commit(int i,float v){
+        if(i>=foundry::execution::first&&i<foundry::execution::end){v=foundry::execution::clean(i,v);wk.executionData.set(i,v);editParameter(i,true);setParameterValue(i,v);editParameter(i,false);return;}
         v=clean(i,v);
         if(wk.a[i]==v)return;
         wk.a[i]=v;editParameter(i,true);setParameterValue(i,v);editParameter(i,false);
         preview();
+    }
+    void auditionExecution(){
+        auto& draft=wk.keyEditor.draft;std::string data=std::to_string(draft.part);
+        for(int f=0;f<foundry::execution::Fields;f++)data+=" "+std::to_string(draft.recipe[f]);
+        setState("executionPreview",data.c_str());wk.keyEditor.audition=false;
     }
     bool held[71]{};
     void uiFocus(bool focus,CrossingMode) override {
@@ -230,6 +242,7 @@ class Editor final : public UI {
         wk.input.cancel();dirty=true;
     }
     bool onKeyboard(const KeyboardEvent& e) override {
+        if(wk.keyEditor.open()&&e.press){wk.keyEditor.type(pm::ui::editorKey(e.key,kKeyPad0,kKeyPad1,kKeyPadEnter,kKeyPadDecimal,kKeyPadSubtract),wk.input,wk.book(),[&](int i,float v){commit(i,v);});dirty=true;repaint();return true;}
         if(e.press&&!wk.input.active()&&wk.stripVisible()&&
            !(e.mod&(kModifierControl|kModifierAlt|kModifierSuper))&&
            wk.studioPanel.key(pose,threeD,e.key==kKeyHome,
@@ -307,6 +320,12 @@ class Editor final : public UI {
             dirty=true;repaint();return true;
         }
         auto write=[&](int i,float v){commit(i,v);};
+        if(!wk.keyEditor.open()&&e.press&&e.button==kMouseButtonLeft&&(e.mod&kModifierControl)){
+            auto piano=wk.keyboardLayout();int key=piano.indexAt(x,y);
+            if(key>=0){int a=piano.action(key);wk.keyEditor.choose(a<0?key:noteForAction(wk.a,a),a>=0&&a<5*slots(wk.a)?a/5:wk.bell);wk.pointPad.open=false;dirty=true;repaint();return true;}
+        }
+        if(wk.keyEditor.open()&&e.press){wk.keyEditor.down(x,y,e.button==kMouseButtonRight,wk.input,wk.book(),write);if(wk.keyEditor.audition)auditionExecution();dirty=true;repaint();return true;}
+        if(e.press&&e.button==kMouseButtonRight&&wk.pointPad.plotArea(wk.pointPad.open).contains(x,y)){audition(wk.strikes.hit(wk.bell,false));return true;}
         if(!e.press){
             wk.keyEditor.drag=wk.pointPad.drag=-1;
             if(wk.strikes.drag>=0){wk.strikes.drag=-1;return true;}
@@ -404,6 +423,7 @@ class Editor final : public UI {
     }
     bool onScroll(const ScrollEvent& e) override {
         int x=view().localX(e.pos.getX()),y=view().localY(e.pos.getY());
+        if(wk.keyEditor.scroll(x,y,e.delta.getY(),e.mod&kModifierControl,e.mod&kModifierShift,wk.book())){dirty=true;repaint();return true;}
         if(wk.scrollPiano(x,y,e.delta.getX()?e.delta.getX():e.delta.getY())){repaint();return true;}
         if(!threeD||wk.picking||!ui::stage.contains(x,y))return false;
         wk.pointer={};

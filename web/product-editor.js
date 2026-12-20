@@ -42,7 +42,7 @@ export default async function mountFoundry(plugin,root,options={}){
  </div>
  <div class="height-divider" role="separator" tabindex="0" aria-label="Workspace height" aria-orientation="horizontal" aria-valuemin="280" aria-valuemax="700"></div>
  <nav class="foundry-tabs" aria-label="Control groups"></nav>
- <div class="foundry-performance"><div class="landscape-dock-host"></div><section class="piano-dock" aria-label="Performance keyboard"><div class="piano-bar"><button class="octave-down" aria-label="Previous octave">− Octave</button><span class="keyboard-hint">Hover piano or scene · type to play</span><button class="octave-up" aria-label="Next octave">+ Octave</button><details><summary>Keyboard settings</summary><div class="piano-tools"><label>First MIDI note <input class="first-note" type="number" min="0" max="127" value="54"></label><label>Velocity <input class="velocity" type="number" min="1" max="127" value="112"></label></div></details></div><div class="piano" aria-label="Piano keyboard"></div></section></div>
+ <div class="foundry-performance"><div class="landscape-dock-host"></div><section class="piano-dock" aria-label="Performance keyboard"><div class="piano-bar"><button class="octave-down" aria-label="Previous octave">− Octave</button><span class="keyboard-hint">Ctrl-click key to edit · touch: hold</span><button class="octave-up" aria-label="Next octave">+ Octave</button><details><summary>Keyboard settings</summary><div class="piano-tools"><label>First MIDI note <input class="first-note" type="number" min="0" max="127" value="54"></label><label>Velocity <input class="velocity" type="number" min="1" max="127" value="112"></label></div></details></div><div class="piano" aria-label="Piano keyboard"></div></section></div>
  <details class="experimental"><summary>Playing tips</summary><p>Amber center: value. Teal ring: variation. Shift-drag the center to change variation. Ctrl + wheel changes a knob; Ctrl + Shift + wheel changes its variation. Type over the controls or category tabs to search names and categories; Escape clears the search. Shift-drag the 2D map right/left for X variation and up/down for Y variation; the strike point stays fixed. Tap a number to type or a CC badge to assign a controller. Drag the scene to orbit; use Camera controls to zoom on touch screens.</p><p>Search includes every exposed parameter, across all bells. X/Y and velocity in the performance dock are local audition settings; incoming MIDI keeps its own aim.</p></details>`;
  const node=plugin.audioNode,info=await node.getParameterInfo(),entries=knobGroups(info,pairs),abort=new AbortController();
  const on=(target,type,fn,opts={})=>target.addEventListener(type,fn,{...opts,signal:abort.signal});
@@ -182,6 +182,7 @@ export default async function mountFoundry(plugin,root,options={}){
    updateDock();
   }else{const r=d('.aim-pad').getBoundingClientRect();action(4,clamp((e.clientX-r.left)/r.width*127,0,127),clamp((1-(e.clientY-r.top)/r.height)*127,0,127));}
  };
+ on(d('.aim-pad'),'contextmenu',e=>{e.preventDefault();action(7);});
  on(d('.aim-pad'),'pointerdown',e=>{
   if(e.button||aimPointer!==null)return;e.preventDefault();
   const r=d('.aim-pad').getBoundingClientRect();
@@ -213,7 +214,7 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  const refresh=()=>view?.editor._pulso_ui_layout(0);
  view=await mountNativeEditor(plugin,$('canvas'),{...options,sceneOnly:true,onLayout:receive,onSnapshot:snapshot=>{values=snapshot;refresh();updateWidgets();keyboard?.update();},onMidi:(s,k,v)=>{keyboard?.midi(s,k,v);options.onMidi?.(s,k,v);}});
- view.editor._pulso_ui_layout(1);memory.start();placeDock();keyboard=mountPiano(root,view,plugin.descriptor.name);keyConfig=mountKeyConfig(root,view,action,on);refresh();
+ view.editor._pulso_ui_layout(1);memory.start();placeDock();keyboard=mountPiano(root,view,plugin.descriptor.name,{configureOnKey:true});keyConfig=mountKeyConfig(root,view,action,on,()=>keyboard.release());refresh();
  // Cover the stage without stretching the native projection. The visible crop
  // still maps through the full canvas rectangle to the native picker.
  const sceneSize=new ResizeObserver(()=>{const area=$('.stage-canvas'),canvas=$('canvas'),ratio=view.editor._pulso_ui_scene_width()/view.editor._pulso_ui_scene_height()||604/376;canvas.style.width=Math.max(0,Math.max(area.clientWidth,area.clientHeight*ratio))+'px';});

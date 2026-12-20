@@ -41,29 +41,13 @@ With **Radiation** enabled, each capsule receives separate contributions from th
 
 ## Execution profiles
 
-Click the small rectangle above a key to edit it without playing it. Scroll to reach any MIDI note from 0 to 127. The color at the tip matches the destination in the instrument selector. Play the key itself to audition the result.
+Ctrl-click a piano key to edit its execution profile. On the HTML keyboard, hold a key on touchscreens or focus it and press Ctrl+Enter. Right-click a 2D surface to audition the current strike; inside the editor this plays the unsaved draft.
 
-**Edit on the 3D model.** With the key editor open, the amber point marks the saved offset before MIDI movement. The teal area shows the variation shape, radii and angle from **Position**. Click or drag on the assigned bell to move the point without playing a note. A new click can select another playable face. A drag stays on the face where it started. Middle-drag to orbit, Shift + middle-drag to pan and scroll to zoom. If the point is hidden, rotate the model to bring it into view. Use **Copy** first to edit just this key.
+The editor groups assignment, position, strike/contact and grip controls. Use the Edit/Create toggle beside the profile to update its shared settings or create a copy for this key. The layout toggle can create a separate keyboard layout; affected keys are listed before saving. Save applies the draft and Cancel discards it.
 
-![A custom execution projected onto the 3D instrument and its square position map](Screenshots/Execution.png)
+Position, mallet angle, velocity and grip are independent. Contact technique exposes only the controls it needs. Release opens the starting grip after a delay, toward a remaining fraction, using the selected curve. The graph tracks the actual envelope and shows a labeled curve reference when that envelope is flat.
 
-**Studio** starts with the live controls. **Rock**, **Cha-cha**, **Salsa** and **Timba** each suggest a different fingering for C4–B4 (MIDI 60–71). They are editable maps. You supply the rhythm. Changing an assignment affects only the current layout.
-
-Select a bell, its gesture, grip and release. The position belongs to the front, bend or side. Try **Salsa** on C4 for the bend, D4 for the side and F4 for the mouth.
-
-- Select a destination or execution with the arrows to assign it, or click **Assign** to accept the displayed pair. **Silence** disables a key. **Default** restores that layout's original behavior for the key.
-- Slots 01–08 start with factory executions. Edits affect every key using that execution, even in another layout. **Copy** assigns a free slot from 09–16 to the selected key for independent editing. **Rename** accepts up to 12 printable ASCII characters. Press Enter to save. Click **Reset** twice to restore the shared execution.
-- On **Position**, drag the point or set each coordinate from 0 to 127. Choose an ellipse or rectangle, adjust the two radii independently and rotate the area. Zero fixes an axis before rotation. Both radii at zero disable position variation. Each note adds the channel's signed movement to the offset, then samples within both the area and the playable bounds.
-
-### MIDI input for assigned keys
-
-| Mode | X | Y |
-| --- | --- | --- |
-| Switches (default) | CC102, negative if CC112 ≥ 64 | CC103, negative if CC113 ≥ 64 |
-| Bipolar | CC102 − 64 | CC103 − 64 |
-| Separate | CC102 − CC112 | CC103 − CC113 |
-
-Select the mode on **MIDI input**. It applies to every layout in the instance. CC121 resets movement on that channel. The host saves the maps and profiles with the project. Standalone keeps the mappings with the kit.
+See the [execution profile guide](docs/execution-profiles.md) for controls, shortcuts, storage and compatibility. Existing unsaved execution presets retain their original sound path.
 
 ## Editing controls
 

@@ -15,7 +15,7 @@ class Foundry final : public Plugin {
     pm::midi::EventOrder<MidiEvent> midi;
 public:
     // Extra output meters are appended outside the kit/automation layout.
-    Foundry():Plugin(modelStart+pm::model::count,0,1) {
+    Foundry():Plugin(foundry::execution::end,0,1) {
         engine.studio.options.setup(pm::model::bell,modelStart,DISTRHO_PLUGIN_NUM_OUTPUTS>2);
     }
     void initState(uint32_t,State& state) override{
@@ -25,6 +25,17 @@ public:
     // keys. No state slots are registered for these one-shot auditions.
     void setState(const char* key,const char* value) override {
         if(!std::strcmp(key,"pulsoIR")){engine.studio.measured.load(value,getSampleRate());return;}
+        if(!std::strcmp(key,"executionPreview")){
+            Engine::Preview preview{};const char* cursor=value;char* end=nullptr;
+            preview.part=int(std::strtol(cursor,&end,10));if(end==cursor||preview.part<0||preview.part>=maxSlots)return;cursor=end;
+            for(int i=0;i<foundry::execution::Fields;i++){
+                double v=std::strtod(cursor,&end);if(end==cursor||!std::isfinite(v))return;
+                preview.recipe.set(i,v);cursor=end;
+            }
+            while(*cursor==' ')++cursor;
+            if(*cursor)return;
+            engine.executionPreviews.push(preview);return;
+        }
         if(std::strcmp(key,"surfaceStrike")!=0)return;
         unsigned word=0;
         const auto end=value+std::strlen(value);
@@ -49,6 +60,11 @@ public:
     }
 #endif
     void initParameter(uint32_t i,Parameter& a) override {
+        if(i>=foundry::execution::first){
+            char text[64];std::snprintf(text,sizeof text,"Execution editor data %u",i-foundry::execution::first);a.name=text;
+            std::snprintf(text,sizeof text,"execution_editor_%u",i-foundry::execution::first);a.symbol=text;
+            a.hints=kParameterIsInteger|kParameterIsHidden;a.ranges.min=a.ranges.def=0;a.ranges.max=foundry::execution::high(i);return;
+        }
         if(i>=modelStart){
             auto& control=a;
 #include "vendor/pulso/common/include/pm/dsp/model_parameter.inc"
@@ -133,10 +149,12 @@ public:
         }
     }
     float getParameterValue(uint32_t i) const override{
+        if(i>=foundry::execution::first)return engine.getParameterValue(i);
         if(i>=modelStart)return engine.studio.options.v[i-modelStart];
         if(i>=fxStart)return engine.studio.get(i-fxStart,fxCount);
         return engine.getParameterValue(i);}
     void setParameterValue(uint32_t i,float v) override{
+        if(i>=foundry::execution::first){engine.setParameterValue(i,v);return;}
         if(i>=modelStart){if(i<modelStart+pm::model::fields)engine.studio.options.set(i-modelStart,v);return;}
         if(i>=fxStart){engine.studio.set(i-fxStart,v,fxCount);return;}
         engine.setParameterValue(i,v);}
