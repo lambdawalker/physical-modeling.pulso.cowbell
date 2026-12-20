@@ -169,6 +169,7 @@ int main(int argc,char** argv){
             wk.studioPanel.phase=.005*SDL_GetTicks();dirty=true;
         }
         if(SDL_WaitEventTimeout(&e,10)){
+            pm::ui::DialModifiers modifiers(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT&&(SDL_GetModState()&KMOD_SHIFT));
             if(e.type==SDL_DROPFILE){
                 synth.studio.measured.load(e.drop.file,48000);
                 SDL_free(e.drop.file);continue;

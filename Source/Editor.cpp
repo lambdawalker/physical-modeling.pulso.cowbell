@@ -297,6 +297,7 @@ class Editor final : public UI {
         preview();dirty=true;repaint();
     }
     bool onMouse(const MouseEvent& e) override {
+        pm::ui::DialModifiers modifiers(e.press&&e.button==kMouseButtonLeft&&(e.mod&kModifierShift));
         int x=view().localX(e.pos.getX()),y=view().localY(e.pos.getY());
         if(wk.studioPanel.mouse(wk.micStrip(),wk.stripVisible(),threeD,x,y,e.press,
                            e.button==kMouseButtonMiddle,e.mod&kModifierShift,e.mod&kModifierControl,
