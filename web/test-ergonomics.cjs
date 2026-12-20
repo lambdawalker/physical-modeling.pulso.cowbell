@@ -2,6 +2,7 @@
 // Called by the real-engine layout test, including its CI browser run.
 const assert=require('node:assert/strict');
 module.exports=async function ergonomics(page){
+ await require('./test-camera.cjs')();
  const waitReady=()=>page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready',null,{timeout:60000});
  await page.setViewportSize({width:1280,height:1000});
  if(await page.locator('.stage-collapsed').count())await page.getByRole('button',{name:'Expand 3D view'}).click();
