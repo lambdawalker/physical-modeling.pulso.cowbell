@@ -289,7 +289,12 @@ change its actual native profile, or add/remove bells with the count buttons.
 Play, Shell, Mallet, Player, Mix and Groove show the selected bell's native
 control groups. More includes Hand bloom, Edge, Contact, microphone, room,
 model and effects controls. All controls in the selected group remain mounted
-in one scrollable panel, with no pages. Search reaches every exposed parameter.
+in one scrollable panel, with no pages. Type while hovering the controls or the
+category tabs to search names and categories across all bells (for example,
+`FX` or `Shell damping`). Escape and the × beside the input clear the search.
+Focused text fields and MIDI/computer-keyboard performance keep their normal input.
+Over a knob, Ctrl + wheel adjusts its value and Ctrl + Shift + wheel adjusts
+its outer variation ring, without zooming the page.
 
 The controls reuse the sketches' 56 px concentric geometry, 28 px hub, separate
 amber/teal triangular pointers, compact CC strip and inline editable values.
@@ -305,7 +310,10 @@ tablets and phones, moving beneath it only on the narrowest screens. Collapse 3D
 portrait also folds the performance dock. The piano remains playable, and
 expanding restores the current camera. The WebGL canvas covers the stage,
 cropping to fit while preserving its aspect ratio and native hit coordinates. Layout preferences stay in local browser
-storage. Collapsed and offscreen scenes pause rendering without restarting audio.
+storage, along with camera orbit, pan, zoom and rack/focused view. Entering
+portrait temporarily focuses the selected bell; returning to landscape restores
+the previous camera exactly, even after reloading while in portrait. Collapsed
+and offscreen scenes pause rendering without restarting audio.
 
 The performance dock uses the native gesture and grip parameters, independent
 CC assignments, X/Y variation shape and local audition targets. Drag the point,
@@ -316,8 +324,15 @@ axis is clamped to 0–100%; releasing Shift during the drag keeps that mode
 until the pointer is released. Choose Front,
 Bend or Side and press the mallet icon to audition. The circle/rectangle buttons
 select the native variation shape; the diagonal arrow opens variation settings.
+Close those settings with ×, Escape, or a click outside the popup.
 Stage icons control vibration and resonance previews, focus and reset. Keyboard settings control audition
-velocity. Position and velocity audition settings are editor-local, as in the
+velocity. The small buttons above each piano key open its native execution
+configuration: keyboard layout, destination bell, profile, gesture/surface,
+position/variation, pressure/release and MIDI position mode. Copy to a free user
+profile before changing a shared execution independently; rename, silence,
+default mapping and confirmed profile reset are also available. These edits use
+the same engine parameters and shared presets as the VST.
+Position and velocity audition settings are editor-local, as in the
 native UI. Preset Save/Load is available under Library; native kit browsing and
 pattern editing remain in Native UI. This layout update is HTML-first; it does
 not change the VST's layout or the sound engine.
@@ -326,4 +341,6 @@ After building, run the shared browser checks and
 `node web/test-layout.cjs dist/web/Foundry` with Playwright installed. The layout
 check exercises phone/tablet portrait, phone/desktop landscape, collapsed and
 expanded stages, selection, profiles, X/Y audition, keyboard resizing, preserved
-audio state and paused WebGL drawing.
+audio state and paused WebGL drawing. It also runs `web/test-ergonomics.cjs` for
+search, wheel controls, popup dismissal, real execution edits, camera reloads
+and portrait-to-landscape restoration.
