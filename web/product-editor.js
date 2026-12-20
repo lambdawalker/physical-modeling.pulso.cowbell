@@ -5,6 +5,8 @@ import {createCCAssignment} from './cc-assignment.js';
 import {createKnob,knobGroups} from './knob.js';
 import pairs from './knob-pairs.js';
 import {icon} from './product-icons.js';
+import {cameraMemory} from './product-camera.js';
+import {mountKeyConfig} from './product-key-config.js';
 
 const groups={All:null,Play:0,Shell:1,Mallet:2,Player:3,Mix:4,Groove:5,Mount:7,Condition:8,Microphones:9,Room:10,Patterns:11,'Hand bloom':14,Edge:15,Contact:16};
 const extraGroups=['Mount','Condition','Microphones','Room','Patterns','Hand bloom','Edge','Contact','FX','Model / I/O'];
@@ -34,19 +36,21 @@ export default async function mountFoundry(plugin,root,options={}){
   </details><div class="portrait-dock-host"></div></div>
   <div class="width-divider" role="separator" tabindex="0" aria-label="Stage width" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="65"></div>
   <section class="controls-panel" aria-label="Sound controls">
-   <div class="controls-heading"><button class="stage-restore" aria-label="Expand 3D view">${icon('deployed_code')}</button><h2>All</h2><span class="breadcrumb-divider">/</span><span class="selected-bell">BELL 1</span><span class="breadcrumb-divider">/</span><span class="channel-label">CH 1</span><label class="search-label"><span class="sr-only">Find a parameter</span>${icon('search')}<input type="search" placeholder="Search knobs…" aria-label="Find a parameter"></label></div>
-   <div class="controls-scroll"><div class="knobs"></div><div class="library-panel" hidden><h3>Presets</h3><p>Save or load the same sound in either web interface.</p><button data-preset="save">Save preset</button><button data-preset="load">Load preset</button><p>The native kit browser and pattern editor are available in Native UI.</p></div></div>
+   <div class="controls-heading"><button class="stage-restore" aria-label="Expand 3D view">${icon('deployed_code')}</button><h2>All</h2><span class="breadcrumb-divider">/</span><span class="selected-bell">BELL 1</span><span class="breadcrumb-divider">/</span><span class="channel-label">CH 1</span><label class="search-label"><span class="sr-only">Find a parameter</span>${icon('search')}<input type="search" placeholder="Search knobs…" aria-label="Find a parameter" aria-describedby="search-feedback"></label><button class="clear-search" aria-label="Clear knob search" title="Clear search (Esc)" disabled>×</button></div>
+   <div class="controls-scroll"><p id="search-feedback" class="search-feedback" role="status" hidden></p><div class="knobs"></div><div class="library-panel" hidden><h3>Presets</h3><p>Save or load the same sound in either web interface.</p><button data-preset="save">Save preset</button><button data-preset="load">Load preset</button><p>The native kit browser and pattern editor are available in Native UI.</p></div></div>
   </section>
  </div>
  <div class="height-divider" role="separator" tabindex="0" aria-label="Workspace height" aria-orientation="horizontal" aria-valuemin="280" aria-valuemax="700"></div>
  <nav class="foundry-tabs" aria-label="Control groups"></nav>
  <div class="foundry-performance"><div class="landscape-dock-host"></div><section class="piano-dock" aria-label="Performance keyboard"><div class="piano-bar"><button class="octave-down" aria-label="Previous octave">− Octave</button><span class="keyboard-hint">Hover piano or scene · type to play</span><button class="octave-up" aria-label="Next octave">+ Octave</button><details><summary>Keyboard settings</summary><div class="piano-tools"><label>First MIDI note <input class="first-note" type="number" min="0" max="127" value="54"></label><label>Velocity <input class="velocity" type="number" min="1" max="127" value="112"></label></div></details></div><div class="piano" aria-label="Piano keyboard"></div></section></div>
- <details class="experimental"><summary>Playing tips</summary><p>Amber center: value. Teal ring: variation. Shift-drag the center to change variation. Shift-drag the 2D map right/left for X variation and up/down for Y variation; the strike point stays fixed. Tap a number to type or a CC badge to assign a controller. Drag the scene to orbit; use Camera controls to zoom on touch screens.</p><p>Search includes every exposed parameter, across all bells. X/Y and velocity in the performance dock are local audition settings; incoming MIDI keeps its own aim.</p></details>`;
+ <details class="experimental"><summary>Playing tips</summary><p>Amber center: value. Teal ring: variation. Shift-drag the center to change variation. Ctrl + wheel changes a knob; Ctrl + Shift + wheel changes its variation. Type over the controls or category tabs to search names and categories; Escape clears the search. Shift-drag the 2D map right/left for X variation and up/down for Y variation; the strike point stays fixed. Tap a number to type or a CC badge to assign a controller. Drag the scene to orbit; use Camera controls to zoom on touch screens.</p><p>Search includes every exposed parameter, across all bells. X/Y and velocity in the performance dock are local audition settings; incoming MIDI keeps its own aim.</p></details>`;
  const node=plugin.audioNode,info=await node.getParameterInfo(),entries=knobGroups(info,pairs),abort=new AbortController();
  const on=(target,type,fn,opts={})=>target.addEventListener(type,fn,{...opts,signal:abort.signal});
  const $=selector=>root.querySelector(selector),portrait=matchMedia('(max-width:900px) and (orientation:portrait)');
- let view,keyboard,layout,values=[],category='All',selection=-1,slotSignature='',disposed=false;
+ let view,keyboard,keyConfig,layout,values=[],category='All',selection=-1,slotSignature='',disposed=false;
  const widgets=new Map(),dockWidgets=new Map();
+ const memory=cameraMemory(()=>view,()=>refresh(),portrait,on);
+ const categoryIds=new Map(),categoryFilters={'FX':/\bfx\b|reverb|echo|delay|filter|compress|drive|wet|dry|chorus|flanger|phaser|limiter|equaliz|gain/i,'Model / I/O':/model|enable|output|channel|quality|physical|sympathetic|vibration|microphone/i};
  let prefs={collapsed:false,width:48,height:430};
  try{const saved=JSON.parse(localStorage.getItem(preferenceKey));if(saved){prefs={collapsed:!!saved.collapsed,width:clamp(Number(saved.width)||48,30,65),height:clamp(Number(saved.height)||430,280,700)};}}catch{}
  const save=()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(prefs));}catch{}};
@@ -63,14 +67,14 @@ export default async function mountFoundry(plugin,root,options={}){
   }
   return card;}
  function cancelWidgets(bank){for(const list of bank.values())for(const w of list)w.cancel();bank.clear();}
+ function inExtra(id,name){const n=Number(id);return n>=layout.parameterCount&&((name==='FX'?n<catalog.fxEnd:n>=catalog.modelStart)||categoryFilters[name].test(info[id].label));}
  function matches(){
   const query=$('input[type=search]').value.trim().toLowerCase();
-  if(query)return entries.filter(({id,depth})=>[id,depth].filter(Boolean).some(key=>info[key].label.toLowerCase().includes(query)));
+  if(query){const terms=query.split(/\s+/);return entries.filter(({id,depth})=>{const text=[info[id].label,depth?info[depth].label:'',...(categoryIds.get(id)||[])].join(' ').toLowerCase();return terms.every(term=>text.includes(term));});}
   let ids;
   if(category==='All')ids=[...new Set([...layout.groups[0],String(layout.gesture),...Object.values(layout.groups).flat()])];
   else if(category==='FX'||category==='Model / I/O'){
-   const regex=category==='FX'?/reverb|echo|delay|filter|compress|drive|wet|dry|chorus|flanger|phaser|limiter|equaliz|gain/i:/model|enable|output|channel|quality|physical|sympathetic|vibration|microphone/i;
-   return entries.filter(({id})=>Number(id)>=layout.parameterCount&&regex.test(info[id].label));
+   return entries.filter(({id})=>inExtra(id,category));
   }else ids=category==='Play'?[...layout.groups[0],String(layout.gesture)]:layout.groups[groups[category]]||[];
   return ids.filter(id=>info[id]).map(id=>({id,depth:pairs[id]}));
  }
@@ -80,8 +84,10 @@ export default async function mountFoundry(plugin,root,options={}){
   $('.library-panel').hidden=!library;$('.knobs').hidden=library;
   $('.controls-heading h2').textContent=category;
   for(const button of root.querySelectorAll('[data-category]'))button.setAttribute('aria-pressed',String(button.dataset.category===category));
+  const query=$('input[type=search]').value.trim(),found=library?[]:matches();
+  $('.clear-search').disabled=!query;$('.search-feedback').hidden=!query;$('.search-feedback').textContent=query?(found.length?`${found.length} controls · all bells`:'No matching controls. Try a name or category, such as FX.') : '';
   if(library)return;
-  for(const {id}of matches())$('.knobs').append(knob(id));
+  for(const {id}of found)$('.knobs').append(knob(id));
   $('.controls-scroll').scrollTop=0;updateWidgets();
  }
  function choose(name){category=name;$('input[type=search]').value='';more.querySelector('select').value=extraGroups.includes(name)?name:'';draw();}
@@ -97,14 +103,49 @@ export default async function mountFoundry(plugin,root,options={}){
  on($('.slots-back'),'click',()=>$('.bell-strip').scrollBy({left:-240}));on($('.slots-forward'),'click',()=>$('.bell-strip').scrollBy({left:240}));
  on($('.add-bell'),'click',()=>action(1,layout.count+1));on($('.remove-bell'),'click',()=>action(1,layout.count-1));
  on($('input[type=search]'),'input',()=>{draw();});
+ const search=$('input[type=search]');
+ on($('.clear-search'),'click',()=>{search.value='';draw();search.focus({preventScroll:true});});
+ let searchHover=false;
+ for(const area of [$('.controls-panel'),nav]){on(area,'pointerenter',()=>{searchHover=true;});on(area,'pointerleave',()=>{searchHover=false;});}
+ // Capture before the performance keyboard, but never steal editing or IME.
+ on(document,'keydown',e=>{
+  if(e.defaultPrevented||e.isComposing||root.querySelector('dialog[open]'))return;
+  const editing=e.target.closest?.('input,textarea,select,[contenteditable=true]');
+  if(e.key==='Escape'&&d('.aim-settings').open)return;
+  if(e.key==='Escape'&&(e.target===search||searchHover||search.value)&&(!editing||e.target===search)){e.preventDefault();search.value='';draw();return;}
+  if(!searchHover||editing||e.ctrlKey||e.altKey||e.metaKey||e.key.length!==1)return;
+  e.preventDefault();search.focus({preventScroll:true});search.value+=e.key;draw();
+ },{capture:true});
+ on(root,'wheel',e=>{
+  const card=e.target.closest?.('.knob');if(!card||!e.ctrlKey||e.deltaY===0||root.querySelector('dialog[open]'))return;
+  e.preventDefault();const id=e.shiftKey?pairs[card.dataset.base]:card.dataset.base,p=info[id];if(!p)return;
+  const step=p.discreteStep||(p.maxValue-p.minValue)/100;
+  set(id,(values[id]??p.defaultValue)-Math.sign(e.deltaY)*step);
+ },{passive:false});
 
  // Move the same performance dock between layouts; never remount the engine.
  const dock=document.createElement('section');dock.className='gesture-dock';dock.setAttribute('aria-label','Selected bell performance');
- dock.innerHTML=`<div class="dock-modes">${[['Front',1],['Bend',3],['Side',2]].map(([name,face])=>`<button data-face="${face}" aria-label="${name}" title="${name}">${icon(name)}</button>`).join('')}<button class="strike" aria-label="Strike" title="Strike">${icon('Strike')}</button></div><div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Surface <select class="aim-face" tabindex="-1" aria-hidden="true"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Drag to move; Shift-drag adjusts X/Y variation. Arrow keys move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape" tabindex="-1" aria-hidden="true"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="aim-depths"></div></details><div class="shape-buttons"><button data-shape="0" aria-label="Ellipse shape" title="Ellipse shape">${icon('Ellipse shape')}</button><button data-shape="1" aria-label="Rectangle shape" title="Rectangle shape">${icon('Rectangle shape')}</button><button class="variation-settings" aria-label="Position variation" title="Position variation">${icon('Crosshair shape')}</button></div></div>`;
+ dock.innerHTML=`<div class="dock-modes">${[['Front',1],['Bend',3],['Side',2]].map(([name,face])=>`<button data-face="${face}" aria-label="${name}" title="${name}">${icon(name)}</button>`).join('')}<button class="strike" aria-label="Strike" title="Strike">${icon('Strike')}</button></div><div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Surface <select class="aim-face" tabindex="-1" aria-hidden="true"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Drag to move; Shift-drag adjusts X/Y variation. Arrow keys move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape" tabindex="-1" aria-hidden="true"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="variation-popover" role="dialog" aria-label="Position variation"><header><strong>Position variation</strong><button class="close-variation" aria-label="Close position variation">×</button></header><div class="aim-depths"></div></div></details><div class="shape-buttons"><button data-shape="0" aria-label="Ellipse shape" title="Ellipse shape">${icon('Ellipse shape')}</button><button data-shape="1" aria-label="Rectangle shape" title="Rectangle shape">${icon('Rectangle shape')}</button><button class="variation-settings" aria-label="Position variation" title="Position variation">${icon('Crosshair shape')}</button></div></div>`;
  const d=selector=>dock.querySelector(selector);
  for(const b of dock.querySelectorAll('[data-face]'))on(b,'click',()=>action(6,Number(b.dataset.face)));
  for(const b of dock.querySelectorAll('[data-shape]'))on(b,'click',()=>set(String(layout.shape),Number(b.dataset.shape)));
- on(d('.variation-settings'),'click',()=>{d('.aim-settings').open=!d('.aim-settings').open;});
+ const variationButton=d('.variation-settings');variationButton.setAttribute('aria-expanded','false');
+ function closeVariation(focus=false){d('.aim-settings').open=false;variationButton.setAttribute('aria-expanded','false');if(focus)variationButton.focus({preventScroll:true});}
+ on(variationButton,'click',()=>{
+  if(d('.aim-settings').open){closeVariation();return;}
+  d('.aim-settings').open=true;variationButton.setAttribute('aria-expanded','true');
+  const pop=d('.variation-popover'),anchor=variationButton.getBoundingClientRect(),r=pop.getBoundingClientRect();
+  pop.style.left=clamp(anchor.right-r.width,8,Math.max(8,innerWidth-r.width-8))+'px';pop.style.top=clamp(anchor.top-r.height-8,8,Math.max(8,innerHeight-r.height-8))+'px';d('.close-variation').focus({preventScroll:true});
+ });
+ on(d('.close-variation'),'click',()=>closeVariation(true));
+ on(document,'pointerdown',e=>{if(d('.aim-settings').open&&!e.target.closest('dialog')&&!d('.variation-popover').contains(e.target)&&!variationButton.contains(e.target))closeVariation();},{capture:true});
+ on(document,'keydown',e=>{if(e.key==='Escape'&&d('.aim-settings').open&&!root.querySelector('dialog[open]')){e.preventDefault();closeVariation(true);}},{capture:true});
+ on(window,'resize',()=>closeVariation());
+ // Camera and keyboard utility menus also dismiss on outside click / Escape.
+ for(const details of root.querySelectorAll('.camera-settings,.piano-bar details')){
+  on(document,'pointerdown',e=>{if(details.open&&!details.contains(e.target))details.open=false;});
+  on(details,'keydown',e=>{if(e.key==='Escape'){e.preventDefault();details.open=false;details.querySelector('summary').focus();}});
+ }
  function placeDock(){(portrait.matches?$('.portrait-dock-host'):$('.landscape-dock-host')).append(dock);}
  function buildDock(){
   cancelWidgets(dockWidgets);d('.gesture-knobs').replaceChildren(knob(layout.gesture,dockWidgets),knob(layout.grip,dockWidgets));
@@ -154,7 +195,12 @@ export default async function mountFoundry(plugin,root,options={}){
 
  let catalog={};
  function receive(next){
-  layout=next;if(next.profiles){catalog=next;for(const p of next.profiles)$('.bell-profile').add(new Option(p.name,p.id));}
+  layout=next;memory.observe(next);keyConfig?.update(next);
+  if(next.profiles){catalog=next;for(const p of next.profiles)$('.bell-profile').add(new Option(p.name,p.id));
+   const tag=(id,name)=>{if(!categoryIds.has(id))categoryIds.set(id,new Set());categoryIds.get(id).add(name);};
+   for(const [name,page]of Object.entries(groups))if(page!==null)for(const id of next.categoryIds[page]||[])tag(id,name);
+   for(const {id,depth}of entries){for(const name of Object.keys(categoryFilters))if(inExtra(id,name))tag(id,name);if(depth)for(const name of categoryIds.get(depth)||[])tag(id,name);}
+  }
   const signature=JSON.stringify([next.bell,next.slots]);
   if(signature!==slotSignature){slotSignature=signature;const strip=$('.bell-strip');strip.replaceChildren();
    for(let i=0;i<Math.min(next.max,next.count+2);i++){const b=document.createElement('button'),slot=next.slots[i];b.className='bell-slot';b.setAttribute('aria-pressed',String(i===next.bell));b.setAttribute('aria-label',slot?`Select bell ${i+1}: ${slot.name}`:`Add bell ${i+1}`);const n=document.createElement('span');n.textContent=String(i+1).padStart(2,'0');const code=document.createElement('strong');code.textContent=slot?slot.code:'+';b.append(n,code);b.onclick=()=>action(0,i);strip.append(b);}const selected=strip.children[next.bell];if(selected){const x=selected.offsetLeft-strip.offsetLeft;strip.scrollLeft=clamp(strip.scrollLeft,x+selected.offsetWidth-strip.clientWidth,x);}
@@ -167,7 +213,7 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  const refresh=()=>view?.editor._pulso_ui_layout(0);
  view=await mountNativeEditor(plugin,$('canvas'),{...options,sceneOnly:true,onLayout:receive,onSnapshot:snapshot=>{values=snapshot;refresh();updateWidgets();keyboard?.update();},onMidi:(s,k,v)=>{keyboard?.midi(s,k,v);options.onMidi?.(s,k,v);}});
- view.editor._pulso_ui_layout(1);placeDock();keyboard=mountPiano(root,view,plugin.descriptor.name);
+ view.editor._pulso_ui_layout(1);memory.start();placeDock();keyboard=mountPiano(root,view,plugin.descriptor.name);keyConfig=mountKeyConfig(root,view,action,on);refresh();
  // Cover the stage without stretching the native projection. The visible crop
  // still maps through the full canvas rectangle to the native picker.
  const sceneSize=new ResizeObserver(()=>{const area=$('.stage-canvas'),canvas=$('canvas'),ratio=view.editor._pulso_ui_scene_width()/view.editor._pulso_ui_scene_height()||604/376;canvas.style.width=Math.max(0,Math.max(area.clientWidth,area.clientHeight*ratio))+'px';});
@@ -187,5 +233,5 @@ export default async function mountFoundry(plugin,root,options={}){
  splitter('.width-divider','width',30,65,2,e=>e.clientX/$('.foundry-workspace').clientWidth*100);splitter('.height-divider','height',280,700,20,e=>e.clientY);
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
  on(window,'blur',()=>{endAim();keyboard.release();for(const bank of [widgets,dockWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
- return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
+ return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();keyConfig.dispose();sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
 }
