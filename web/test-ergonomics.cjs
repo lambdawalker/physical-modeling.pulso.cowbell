@@ -50,7 +50,7 @@ module.exports=async function ergonomics(page){
  // Keyboard-only editing uses the same panel, and Cancel discards changes.
  await key.focus();await key.press('Control+Enter');await dialog.waitFor();
  await editor.getByLabel('X position value',{exact:true}).fill('30');await editor.getByLabel('X position value',{exact:true}).press('Tab');
- page.once('dialog',confirmation=>confirmation.accept());await editor.locator('#close-editor').click();await dialog.waitFor({state:'hidden'});
+ await editor.locator('#close-editor').click();await editor.locator('#confirm-discard').click();await dialog.waitFor({state:'hidden'});
  await key.click({modifiers:['Control']});await dialog.waitFor();assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),'88');
  await editor.locator('#close-editor').click();await dialog.waitFor({state:'hidden'});
  // The main 2D surface also supports right-click audition.
