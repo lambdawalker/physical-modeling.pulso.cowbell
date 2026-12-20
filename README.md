@@ -309,7 +309,11 @@ storage. Collapsed and offscreen scenes pause rendering without restarting audio
 
 The performance dock uses the native gesture and grip parameters, independent
 CC assignments, X/Y variation shape and local audition targets. Drag the point,
-type X/Y coordinates, or use arrow keys (Shift moves faster); choose Front,
+type X/Y coordinates, or use arrow keys (Shift moves faster). Hold Shift when
+starting a map drag to change X variation horizontally (right increases) and
+Y variation vertically (up increases), without moving the strike point. Each
+axis is clamped to 0–100%; releasing Shift during the drag keeps that mode
+until the pointer is released. Choose Front,
 Bend or Side and press the mallet icon to audition. The circle/rectangle buttons
 select the native variation shape; the diagonal arrow opens variation settings.
 Stage icons control vibration and resonance previews, focus and reset. Keyboard settings control audition

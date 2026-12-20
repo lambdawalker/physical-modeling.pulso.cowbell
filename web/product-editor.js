@@ -41,7 +41,7 @@ export default async function mountFoundry(plugin,root,options={}){
  <div class="height-divider" role="separator" tabindex="0" aria-label="Workspace height" aria-orientation="horizontal" aria-valuemin="280" aria-valuemax="700"></div>
  <nav class="foundry-tabs" aria-label="Control groups"></nav>
  <div class="foundry-performance"><div class="landscape-dock-host"></div><section class="piano-dock" aria-label="Performance keyboard"><div class="piano-bar"><button class="octave-down" aria-label="Previous octave">− Octave</button><span class="keyboard-hint">Hover piano or scene · type to play</span><button class="octave-up" aria-label="Next octave">+ Octave</button><details><summary>Keyboard settings</summary><div class="piano-tools"><label>First MIDI note <input class="first-note" type="number" min="0" max="127" value="54"></label><label>Velocity <input class="velocity" type="number" min="1" max="127" value="112"></label></div></details></div><div class="piano" aria-label="Piano keyboard"></div></section></div>
- <details class="experimental"><summary>Playing tips</summary><p>Amber center: value. Teal ring: variation. Shift-drag the center to change variation. Tap a number to type or a CC badge to assign a controller. Drag the scene to orbit; use Camera controls to zoom on touch screens.</p><p>Search includes every exposed parameter, across all bells. X/Y and velocity in the performance dock are local audition settings; incoming MIDI keeps its own aim.</p></details>`;
+ <details class="experimental"><summary>Playing tips</summary><p>Amber center: value. Teal ring: variation. Shift-drag the center to change variation. Shift-drag the 2D map right/left for X variation and up/down for Y variation; the strike point stays fixed. Tap a number to type or a CC badge to assign a controller. Drag the scene to orbit; use Camera controls to zoom on touch screens.</p><p>Search includes every exposed parameter, across all bells. X/Y and velocity in the performance dock are local audition settings; incoming MIDI keeps its own aim.</p></details>`;
  const node=plugin.audioNode,info=await node.getParameterInfo(),entries=knobGroups(info,pairs),abort=new AbortController();
  const on=(target,type,fn,opts={})=>target.addEventListener(type,fn,{...opts,signal:abort.signal});
  const $=selector=>root.querySelector(selector),portrait=matchMedia('(max-width:900px) and (orientation:portrait)');
@@ -100,7 +100,7 @@ export default async function mountFoundry(plugin,root,options={}){
 
  // Move the same performance dock between layouts; never remount the engine.
  const dock=document.createElement('section');dock.className='gesture-dock';dock.setAttribute('aria-label','Selected bell performance');
- dock.innerHTML=`<div class="dock-modes">${[['Front',1],['Bend',3],['Side',2]].map(([name,face])=>`<button data-face="${face}" aria-label="${name}" title="${name}">${icon(name)}</button>`).join('')}<button class="strike" aria-label="Strike" title="Strike">${icon('Strike')}</button></div><div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Surface <select class="aim-face" tabindex="-1" aria-hidden="true"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Use arrow keys to move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape" tabindex="-1" aria-hidden="true"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="aim-depths"></div></details></div><div class="shape-buttons"><button data-shape="0" aria-label="Ellipse shape" title="Ellipse shape">${icon('Ellipse shape')}</button><button data-shape="1" aria-label="Rectangle shape" title="Rectangle shape">${icon('Rectangle shape')}</button><button class="variation-settings" aria-label="Position variation" title="Position variation">${icon('Crosshair shape')}</button></div>`;
+ dock.innerHTML=`<div class="dock-modes">${[['Front',1],['Bend',3],['Side',2]].map(([name,face])=>`<button data-face="${face}" aria-label="${name}" title="${name}">${icon(name)}</button>`).join('')}<button class="strike" aria-label="Strike" title="Strike">${icon('Strike')}</button></div><div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Surface <select class="aim-face" tabindex="-1" aria-hidden="true"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Drag to move; Shift-drag adjusts X/Y variation. Arrow keys move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape" tabindex="-1" aria-hidden="true"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="aim-depths"></div></details><div class="shape-buttons"><button data-shape="0" aria-label="Ellipse shape" title="Ellipse shape">${icon('Ellipse shape')}</button><button data-shape="1" aria-label="Rectangle shape" title="Rectangle shape">${icon('Rectangle shape')}</button><button class="variation-settings" aria-label="Position variation" title="Position variation">${icon('Crosshair shape')}</button></div></div>`;
  const d=selector=>dock.querySelector(selector);
  for(const b of dock.querySelectorAll('[data-face]'))on(b,'click',()=>action(6,Number(b.dataset.face)));
  for(const b of dock.querySelectorAll('[data-shape]'))on(b,'click',()=>set(String(layout.shape),Number(b.dataset.shape)));
@@ -125,16 +125,31 @@ export default async function mountFoundry(plugin,root,options={}){
   d('.aim-point').style.left=`${layout.x/127*100}%`;d('.aim-point').style.top=`${(1-layout.y/127)*100}%`;
   const area=d('.aim-variation');area.style.left=d('.aim-point').style.left;area.style.top=d('.aim-point').style.top;
   area.style.width=`${2*(values[layout.xDepth]||0)}%`;area.style.height=`${2*(values[layout.yDepth]||0)}%`;area.style.borderRadius=Number(values[layout.shape])?'0':'50%';
-  d('.aim-pad').setAttribute('aria-label',`Strike position X ${layout.x}, Y ${layout.y}. Arrow keys move; Shift moves faster.`);
+  d('.aim-pad').setAttribute('aria-label',`Strike position X ${layout.x}, Y ${layout.y}. Drag to move; Shift-drag adjusts X/Y variation. Arrow keys move; Shift moves faster.`);
  }
  on(d('.aim-face'),'change',e=>action(6,Number(e.target.value)));on(d('.aim-shape'),'change',e=>set(String(layout.shape),Number(e.target.value)));
  for(const selector of ['.aim-x','.aim-y'])on(d(selector),'change',()=>action(4,Number(d('.aim-x').value),Number(d('.aim-y').value)));
  on($('.velocity'),'change',e=>action(5,Number(e.target.value)));on(d('.strike'),'click',e=>action(7,Number(e.shiftKey)));
  let aimPointer=null;
- const moveAim=e=>{const r=d('.aim-pad').getBoundingClientRect();action(4,clamp((e.clientX-r.left)/r.width*127,0,127),clamp((1-(e.clientY-r.top)/r.height)*127,0,127));};
- on(d('.aim-pad'),'pointerdown',e=>{if(e.button||aimPointer!==null)return;e.preventDefault();aimPointer=e.pointerId;d('.aim-pad').setPointerCapture(e.pointerId);d('.aim-pad').focus({preventScroll:true});moveAim(e);});
- on(d('.aim-pad'),'pointermove',e=>{if(e.pointerId===aimPointer)moveAim(e);});
- for(const type of ['pointerup','pointercancel','lostpointercapture'])on(d('.aim-pad'),type,()=>aimPointer=null);
+ const endAim=()=>{aimPointer=null;d('.aim-pad').classList.remove('adjusting-variation');};
+ const moveAim=e=>{
+  const drag=aimPointer;
+  if(drag?.variation){
+   // Latch the modifier and parameter IDs for the whole gesture, like the knobs.
+   set(drag.xId,drag.x+(e.clientX-drag.startX)/drag.width*100);
+   set(drag.yId,drag.y+(drag.startY-e.clientY)/drag.height*100);
+   updateDock();
+  }else{const r=d('.aim-pad').getBoundingClientRect();action(4,clamp((e.clientX-r.left)/r.width*127,0,127),clamp((1-(e.clientY-r.top)/r.height)*127,0,127));}
+ };
+ on(d('.aim-pad'),'pointerdown',e=>{
+  if(e.button||aimPointer!==null)return;e.preventDefault();
+  const r=d('.aim-pad').getBoundingClientRect();
+  aimPointer={id:e.pointerId,variation:e.shiftKey,startX:e.clientX,startY:e.clientY,width:r.width,height:r.height,xId:String(layout.xDepth),yId:String(layout.yDepth),x:values[layout.xDepth]||0,y:values[layout.yDepth]||0};
+  d('.aim-pad').classList.toggle('adjusting-variation',e.shiftKey);d('.aim-pad').setPointerCapture(e.pointerId);d('.aim-pad').focus({preventScroll:true});
+  if(!e.shiftKey)moveAim(e);
+ });
+ on(d('.aim-pad'),'pointermove',e=>{if(e.pointerId===aimPointer?.id)moveAim(e);});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])on(d('.aim-pad'),type,endAim);
  on(d('.aim-pad'),'keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const step=e.shiftKey?8:1;action(4,layout.x+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),layout.y+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0));});
 
  let catalog={};
@@ -171,6 +186,6 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  splitter('.width-divider','width',30,65,2,e=>e.clientX/$('.foundry-workspace').clientWidth*100);splitter('.height-divider','height',280,700,20,e=>e.clientY);
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
- on(window,'blur',()=>{aimPointer=null;keyboard.release();for(const bank of [widgets,dockWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
+ on(window,'blur',()=>{endAim();keyboard.release();for(const bank of [widgets,dockWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
  return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
 }
