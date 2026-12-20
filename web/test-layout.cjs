@@ -39,6 +39,17 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:/Select bell 1:/}).click();
   await page.locator('.aim-x').fill('80');await page.locator('.aim-x').press('Enter');await page.locator('.aim-y').fill('42');await page.locator('.aim-y').press('Enter');
   await page.locator('.aim-pad').focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('.aim-x').inputValue(),'81');
+  // Shift-drag changes the real X/Y depths, never the audition point.
+  const depthIds=await page.locator('.aim-depths .knob').evaluateAll(cards=>cards.slice(0,2).map(card=>card.dataset.base));
+  const setDepths=async(x,y)=>{await page.evaluate(async({ids,x,y})=>testNode.setParameterValues(Object.fromEntries(ids.map((id,i)=>[id,{id,value:i?y:x,normalized:false}]))),{ids:depthIds,x,y});await page.waitForFunction(({ids,x,y})=>ids.every((id,i)=>Number(document.querySelector(`.aim-depths input[data-parameter="${id}"]`).value)===(i?y:x)),{ids:depthIds,x,y});};
+  const depths=()=>page.evaluate(async ids=>{const values=await testNode.getParameterValues(false,...ids);return ids.map(id=>values[id].value);},depthIds);
+  const dragDepths=async(dx,dy)=>{const box=await page.locator('.aim-pad').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;await page.mouse.move(x,y);await page.keyboard.down('Shift');await page.mouse.down();await page.keyboard.up('Shift');await page.mouse.move(x+box.width*dx,y+box.height*dy,{steps:4});await page.mouse.up();};
+  const expectDepths=(x,y)=>page.waitForFunction(async({ids,x,y})=>{const values=await testNode.getParameterValues(false,...ids);return ids.every((id,i)=>Math.abs(values[id].value-(i?y:x))<.1);},{ids:depthIds,x,y});
+  await setDepths(20,25);await dragDepths(.15,-.1);await expectDepths(35,35);
+  assert.equal(await page.locator('.aim-x').inputValue(),'81');assert.equal(await page.locator('.aim-y').inputValue(),'42');
+  await dragDepths(-2,2);await expectDepths(0,0);await dragDepths(2,-2);await expectDepths(100,100);
+  await setDepths(20,25);const map=await page.locator('.aim-pad').boundingBox();await page.mouse.click(map.x+map.width*.25,map.y+map.height*.3);
+  assert.equal(await page.locator('.aim-x').inputValue(),'32');assert.equal(await page.locator('.aim-y').inputValue(),'89');assert.deepEqual(await depths(),[20,25]);
   await page.getByRole('button',{name:'Bend',exact:true}).click();assert.equal(await page.locator('.aim-face').inputValue(),'3');assert.equal(await page.locator('.focus-bell').getAttribute('aria-label'),'Show rack','Choosing a surface uses the native focused camera');
   await page.getByRole('button',{name:'Rectangle shape',exact:true}).click();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.aim-variation')).borderRadius==='0px');
   await page.evaluate(()=>window.peak=0);await page.getByRole('button',{name:'Strike',exact:true}).click();await page.waitForFunction(()=>window.peak>1e-6);
@@ -60,6 +71,9 @@ const server=http.createServer((req,res)=>{
    assert(await page.evaluate(()=>document.documentElement.scrollHeight<=Math.max(innerHeight,document.querySelector('main').getBoundingClientRect().height)+1),'Hidden knob labels do not enlarge the page');
    const portrait=width<=900&&height>width;
    await page.waitForFunction(portrait=>!!document.querySelector('.portrait-dock-host .gesture-dock')===portrait,portrait);
+   const pad=await page.locator('.aim-pad').boundingBox(),shapes=await page.locator('.shape-buttons').boundingBox();
+   assert(Math.abs(pad.y-shapes.y)<1&&Math.abs(pad.y+pad.height-shapes.y-shapes.height)<1,'Shape buttons align with the map top and bottom');
+   const gesture=await page.locator('.gesture-knobs .knob').first().boundingBox();assert(pad.x-gesture.x-gesture.width>=8,'Map has space beside the gesture knob');
    const canvas=await page.locator('canvas').boundingBox();assert(canvas.width>60&&canvas.height>30,'Visible stage has a drawable size');assert(Math.abs(canvas.width/canvas.height-604/376)<.02,'Scene projection is not stretched');const stage=await page.locator('.stage-canvas').boundingBox();assert(canvas.width>=stage.width-1&&canvas.height>=stage.height-1,'3D covers the whole container');
    await page.locator('.stage-panel>summary').click();await page.waitForFunction(()=>document.querySelector('.foundry-instrument').classList.contains('stage-collapsed'));
    assert.equal(await page.locator('.gesture-dock').isVisible(),!portrait,'Portrait collapse hides its stage dock; landscape retains it');
@@ -76,6 +90,6 @@ const server=http.createServer((req,res)=>{
   await page.selectOption('#view','native');await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
   await page.selectOption('#view','html');await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
   assert(await page.locator('.stage-collapsed').count());assert(await page.evaluate(()=>testNode===originalNode&&worklets===1));
-  assert.deepEqual(errors,[]);console.log(JSON.stringify({product:'Foundry',layouts:10,selection:true,profiles:true,xyAudition:true,splitters:true,collapsedRenderingPaused:true,sameAudioWorklet:true}));
+  assert.deepEqual(errors,[]);console.log(JSON.stringify({product:'Foundry',layouts:10,selection:true,profiles:true,xyAudition:true,shiftMapVariation:true,alignedMapButtons:true,splitters:true,collapsedRenderingPaused:true,sameAudioWorklet:true}));
  }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});
