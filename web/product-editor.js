@@ -4,6 +4,7 @@ import {mountPiano} from './piano.js';
 import {createCCAssignment} from './cc-assignment.js';
 import {createKnob,knobGroups} from './knob.js';
 import pairs from './knob-pairs.js';
+import {icon} from './product-icons.js';
 
 const groups={All:null,Play:0,Shell:1,Mallet:2,Player:3,Mix:4,Groove:5,Mount:7,Condition:8,Microphones:9,Room:10,Patterns:11,'Hand bloom':14,Edge:15,Contact:16};
 const extraGroups=['Mount','Condition','Microphones','Room','Patterns','Hand bloom','Edge','Contact','FX','Model / I/O'];
@@ -16,25 +17,25 @@ export default async function mountFoundry(plugin,root,options={}){
  root.classList.add('foundry-instrument');document.body.classList.add('foundry-html');
  root.innerHTML=`
  <div class="foundry-header">
-  <div class="foundry-wordmark" aria-hidden="true">FOUNDRY <span>▥</span></div>
-  <div class="profile-picker"><button data-action="3" data-value="-1" aria-label="Previous bell profile">‹</button><label><span class="sr-only">Bell profile</span><select class="bell-profile"></select></label><button data-action="3" data-value="1" aria-label="Next bell profile">›</button></div>
+  <div class="foundry-wordmark" aria-hidden="true">FOUNDRY ${icon('brand')}</div>
+  <div class="profile-picker"><button data-action="3" data-value="-1" aria-label="Previous bell profile">${icon('chevron_left')}</button><label><span class="sr-only">Bell profile</span><select class="bell-profile"></select></label><button data-action="3" data-value="1" aria-label="Next bell profile">${icon('chevron_right')}</button></div>
   <div class="bell-count"><button class="remove-bell" aria-label="Remove last bell">−</button><output aria-label="Bell count"></output><button class="add-bell" aria-label="Add bell">+</button></div>
  </div>
- <div class="bell-strip" role="group" aria-label="Bells"></div>
+ <div class="bell-bank"><button class="slots-back" aria-label="Previous bells">${icon('chevron_left')}</button><div class="bell-strip" role="group" aria-label="Bells"></div><button class="slots-forward" aria-label="Next bells">${icon('chevron_right')}</button></div>
  <div class="foundry-workspace">
   <div class="stage-zone"><details class="stage-panel" open>
-   <summary><span>3D VIEW</span><span>Collapse −</span></summary>
-   <div class="stage-card"><div class="stage-actions"><button data-group="Microphones">Mic</button><button data-group="FX">FX</button><button data-group="Model / I/O">Model / I/O</button><button class="vibration" data-action="10" aria-label="Vibration preview" aria-pressed="false">Vibration</button></div>
+   <summary aria-label="Collapse 3D view" title="Collapse 3D view">${icon('deployed_code')}</summary><div class="stage-modes"><button class="vibration" data-action="10" aria-label="Vibration preview" title="Vibration preview" aria-pressed="false">${icon('graphic_eq')}</button><button class="resonance" data-action="11" aria-label="Resonance preview" title="Resonance preview" aria-pressed="false">${icon('Resonance View')}</button></div>
+   <div class="stage-card"><div class="stage-actions"><button data-group="Microphones">${icon('mic')}Mic</button><button data-group="FX">${icon('tune')}FX</button><button data-group="Model / I/O">${icon('model')}Model</button><button data-group="Model / I/O">${icon('cable')}I/O</button></div>
+    <div class="stage-tools"><button class="focus-bell" data-action="8" aria-label="Focus bell" title="Focus bell">${icon('center_focus_strong')}</button><button data-action="9" aria-label="Reset view" title="Reset view">${icon('restart_alt')}</button></div>
     <div class="stage-canvas"><canvas tabindex="0" aria-label="Playable 3D instrument"></canvas></div>
-    <div class="stage-footer"><span class="stage-caption">Bell 1</span><button class="focus-bell" data-action="8">Focus bell</button><button data-action="9">Reset view</button></div>
+    <div class="stage-footer"><span>Drag to orbit · wheel to zoom</span><span class="stage-caption">BELL 1 ACTIVE</span></div>
    </div>
    <details class="camera-settings"><summary>Camera controls</summary><div class="camera"><button data-orbit="-40">Orbit left</button><button data-orbit="40">Orbit right</button><button data-zoom="1">Zoom in</button><button data-zoom="-1">Zoom out</button></div></details>
   </details><div class="portrait-dock-host"></div></div>
   <div class="width-divider" role="separator" tabindex="0" aria-label="Stage width" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="65"></div>
   <section class="controls-panel" aria-label="Sound controls">
-   <div class="controls-heading"><button class="stage-restore" aria-label="Expand 3D view">3D +</button><h2>All</h2><span class="selected-bell">BELL 1</span><label class="search-label"><span class="sr-only">Find a parameter</span><input type="search" placeholder="Search controls" aria-label="Find a parameter"></label></div>
+   <div class="controls-heading"><button class="stage-restore" aria-label="Expand 3D view">${icon('deployed_code')}</button><h2>All</h2><span class="breadcrumb-divider">/</span><span class="selected-bell">BELL 1</span><span class="breadcrumb-divider">/</span><span class="channel-label">CH 1</span><label class="search-label"><span class="sr-only">Find a parameter</span>${icon('search')}<input type="search" placeholder="Search knobs…" aria-label="Find a parameter"></label></div>
    <div class="controls-scroll"><div class="knobs"></div><div class="library-panel" hidden><h3>Presets</h3><p>Save or load the same sound in either web interface.</p><button data-preset="save">Save preset</button><button data-preset="load">Load preset</button><p>The native kit browser and pattern editor are available in Native UI.</p></div></div>
-   <div class="paging"><button class="previous" aria-label="Previous controls">‹</button><span></span><button class="next" aria-label="Next controls">›</button></div>
   </section>
  </div>
  <div class="height-divider" role="separator" tabindex="0" aria-label="Workspace height" aria-orientation="horizontal" aria-valuemin="280" aria-valuemax="700"></div>
@@ -44,7 +45,7 @@ export default async function mountFoundry(plugin,root,options={}){
  const node=plugin.audioNode,info=await node.getParameterInfo(),entries=knobGroups(info,pairs),abort=new AbortController();
  const on=(target,type,fn,opts={})=>target.addEventListener(type,fn,{...opts,signal:abort.signal});
  const $=selector=>root.querySelector(selector),portrait=matchMedia('(max-width:900px) and (orientation:portrait)');
- let view,keyboard,layout,values=[],category='All',page=0,selection=-1,slotSignature='',disposed=false;
+ let view,keyboard,layout,values=[],category='All',selection=-1,slotSignature='',disposed=false;
  const widgets=new Map(),dockWidgets=new Map();
  let prefs={collapsed:false,width:48,height:430};
  try{const saved=JSON.parse(localStorage.getItem(preferenceKey));if(saved){prefs={collapsed:!!saved.collapsed,width:clamp(Number(saved.width)||48,30,65),height:clamp(Number(saved.height)||430,280,700)};}}catch{}
@@ -53,7 +54,14 @@ export default async function mountFoundry(plugin,root,options={}){
  const set=(id,value)=>{const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);values[id]=value;updateWidgets();node.setParameterValues({[id]:{id,value,normalized:false}}).catch(options.report);};
  const action=(id,value=0,other=0)=>{view.editor._pulso_ui_action(id,value,other);refresh();};
  const cc=createCCAssignment(root,{info,read:id=>view?.editor._pulso_ui_cc(Number(id))??-2,assign:async(id,number)=>{view.editor._pulso_ui_assign_cc(Number(id),number);await view.update();updateWidgets();},report:options.report});
- function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:pairs[id],info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=info[id].label.replace(/^Bell \d+ /,'');return card;}
+ function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:pairs[id],info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=info[id].label.replace(/^Bell \d+ /,'');
+  for(const dial of card.querySelectorAll('.dial')){
+   const outer=dial.classList.contains('dial-outer'),size=outer?56:34,radius=outer?24:15.5;
+   dial.querySelector('svg').setAttribute('viewBox',`0 0 ${size} ${size}`);
+   for(const circle of dial.querySelectorAll('circle')){circle.setAttribute('cx',size/2);circle.setAttribute('cy',size/2);circle.setAttribute('r',radius);}
+   if(outer)dial.querySelector('svg').insertAdjacentHTML('beforeend','<polygon class="variation-needle" points="28,7 26,10.5 30,10.5"/>');
+  }
+  return card;}
  function cancelWidgets(bank){for(const list of bank.values())for(const w of list)w.cancel();bank.clear();}
  function matches(){
   const query=$('input[type=search]').value.trim().toLowerCase();
@@ -69,33 +77,34 @@ export default async function mountFoundry(plugin,root,options={}){
  function draw(){
   if(!layout)return;cancelWidgets(widgets);$('.knobs').replaceChildren();
   const library=category==='Library'&&!$('input[type=search]').value;
-  $('.library-panel').hidden=!library;$('.knobs').hidden=library;$('.paging').hidden=library;
+  $('.library-panel').hidden=!library;$('.knobs').hidden=library;
   $('.controls-heading h2').textContent=category;
   for(const button of root.querySelectorAll('[data-category]'))button.setAttribute('aria-pressed',String(button.dataset.category===category));
   if(library)return;
-  const found=matches(),size=portrait.matches?12:prefs.collapsed?24:12,pages=Math.max(1,Math.ceil(found.length/size));page=clamp(page,0,pages-1);
-  for(const {id}of found.slice(page*size,page*size+size))$('.knobs').append(knob(id));
-  $('.paging span').textContent=`${page+1} / ${pages} · ${found.length} controls`;
-  $('.previous').disabled=page===0;$('.next').disabled=page+1===pages;$('.controls-scroll').scrollTop=0;updateWidgets();
+  for(const {id}of matches())$('.knobs').append(knob(id));
+  $('.controls-scroll').scrollTop=0;updateWidgets();
  }
- function choose(name){category=name;page=0;$('input[type=search]').value='';more.querySelector('select').value=extraGroups.includes(name)?name:'';draw();}
+ function choose(name){category=name;$('input[type=search]').value='';more.querySelector('select').value=extraGroups.includes(name)?name:'';draw();}
  const nav=$('.foundry-tabs');
  for(const name of ['All','Play','Shell','Mallet','Player','Mix','Groove','Library']){const b=document.createElement('button');b.textContent=name;b.dataset.category=name;on(b,'click',()=>choose(name));nav.append(b);}
- const more=document.createElement('label');more.className='more-groups';more.innerHTML='<span class="sr-only">More control groups</span><select aria-label="More control groups"><option value="">More…</option></select>';
+ const more=document.createElement('label');more.className='more-groups';more.innerHTML='<span class="sr-only">More control groups</span><select aria-label="More control groups"><option value="">More</option></select>';
  for(const name of extraGroups)more.firstElementChild.nextElementSibling.add(new Option(name,name));nav.append(more);
  on(more.querySelector('select'),'change',e=>{if(e.target.value)choose(e.target.value);});
  for(const button of root.querySelectorAll('[data-group]'))on(button,'click',()=>choose(button.dataset.group));
  for(const button of root.querySelectorAll('[data-action]'))on(button,'click',()=>action(Number(button.dataset.action),Number(button.dataset.value)||0));
  for(const button of root.querySelectorAll('[data-preset]'))on(button,'click',()=>document.getElementById(button.dataset.preset).click());
  on($('.bell-profile'),'change',e=>action(2,Number(e.target.value)));
+ on($('.slots-back'),'click',()=>$('.bell-strip').scrollBy({left:-240}));on($('.slots-forward'),'click',()=>$('.bell-strip').scrollBy({left:240}));
  on($('.add-bell'),'click',()=>action(1,layout.count+1));on($('.remove-bell'),'click',()=>action(1,layout.count-1));
- on($('input[type=search]'),'input',()=>{page=0;draw();});
- on($('.previous'),'click',()=>{page--;draw();});on($('.next'),'click',()=>{page++;draw();});
+ on($('input[type=search]'),'input',()=>{draw();});
 
  // Move the same performance dock between layouts; never remount the engine.
  const dock=document.createElement('section');dock.className='gesture-dock';dock.setAttribute('aria-label','Selected bell performance');
- dock.innerHTML='<div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Surface <select class="aim-face"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label><button class="strike">Strike</button></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Use arrow keys to move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="aim-depths"></div></details></div>';
+ dock.innerHTML=`<div class="dock-modes">${[['Front',1],['Bend',3],['Side',2]].map(([name,face])=>`<button data-face="${face}" aria-label="${name}" title="${name}">${icon(name)}</button>`).join('')}<button class="strike" aria-label="Strike" title="Strike">${icon('Strike')}</button></div><div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Surface <select class="aim-face" tabindex="-1" aria-hidden="true"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Use arrow keys to move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape" tabindex="-1" aria-hidden="true"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="aim-depths"></div></details></div><div class="shape-buttons"><button data-shape="0" aria-label="Ellipse shape" title="Ellipse shape">${icon('Ellipse shape')}</button><button data-shape="1" aria-label="Rectangle shape" title="Rectangle shape">${icon('Rectangle shape')}</button><button class="variation-settings" aria-label="Position variation" title="Position variation">${icon('Crosshair shape')}</button></div>`;
  const d=selector=>dock.querySelector(selector);
+ for(const b of dock.querySelectorAll('[data-face]'))on(b,'click',()=>action(6,Number(b.dataset.face)));
+ for(const b of dock.querySelectorAll('[data-shape]'))on(b,'click',()=>set(String(layout.shape),Number(b.dataset.shape)));
+ on(d('.variation-settings'),'click',()=>{d('.aim-settings').open=!d('.aim-settings').open;});
  function placeDock(){(portrait.matches?$('.portrait-dock-host'):$('.landscape-dock-host')).append(dock);}
  function buildDock(){
   cancelWidgets(dockWidgets);d('.gesture-knobs').replaceChildren(knob(layout.gesture,dockWidgets),knob(layout.grip,dockWidgets));
@@ -109,6 +118,8 @@ export default async function mountFoundry(plugin,root,options={}){
   }
  }
  function updateDock(){
+  for(const b of dock.querySelectorAll('[data-face]'))b.setAttribute('aria-pressed',String(Number(b.dataset.face)===layout.face));
+  for(const b of dock.querySelectorAll('[data-shape]'))b.setAttribute('aria-pressed',String(Number(b.dataset.shape)===Number(values[layout.shape]||0)));
   for(const [selector,value]of [['.aim-x',layout.x],['.aim-y',layout.y],['.aim-face',layout.face],['.aim-shape',values[layout.shape]??0],['.gesture-name',values[layout.gesture]??0]]){const el=d(selector);if(el&&document.activeElement!==el)el.value=value;}
   if(document.activeElement!==$('.velocity'))$('.velocity').value=layout.velocity;
   d('.aim-point').style.left=`${layout.x/127*100}%`;d('.aim-point').style.top=`${(1-layout.y/127)*100}%`;
@@ -131,25 +142,26 @@ export default async function mountFoundry(plugin,root,options={}){
   layout=next;if(next.profiles){catalog=next;for(const p of next.profiles)$('.bell-profile').add(new Option(p.name,p.id));}
   const signature=JSON.stringify([next.bell,next.slots]);
   if(signature!==slotSignature){slotSignature=signature;const strip=$('.bell-strip');strip.replaceChildren();
-   for(let i=0;i<Math.min(next.max,next.count+1);i++){const b=document.createElement('button'),slot=next.slots[i];b.className='bell-slot';b.setAttribute('aria-pressed',String(i===next.bell));b.setAttribute('aria-label',slot?`Select bell ${i+1}: ${slot.name}`:`Add bell ${i+1}`);const n=document.createElement('span');n.textContent=String(i+1).padStart(2,'0');const code=document.createElement('strong');code.textContent=slot?slot.code:'+';b.append(n,code);b.onclick=()=>action(0,i);strip.append(b);}const selected=strip.children[next.bell];if(selected){const x=selected.offsetLeft-strip.offsetLeft;strip.scrollLeft=clamp(strip.scrollLeft,x+selected.offsetWidth-strip.clientWidth,x);}
+   for(let i=0;i<Math.min(next.max,next.count+2);i++){const b=document.createElement('button'),slot=next.slots[i];b.className='bell-slot';b.setAttribute('aria-pressed',String(i===next.bell));b.setAttribute('aria-label',slot?`Select bell ${i+1}: ${slot.name}`:`Add bell ${i+1}`);const n=document.createElement('span');n.textContent=String(i+1).padStart(2,'0');const code=document.createElement('strong');code.textContent=slot?slot.code:'+';b.append(n,code);b.onclick=()=>action(0,i);strip.append(b);}const selected=strip.children[next.bell];if(selected){const x=selected.offsetLeft-strip.offsetLeft;strip.scrollLeft=clamp(strip.scrollLeft,x+selected.offsetWidth-strip.clientWidth,x);}
   }
   $('.bell-count output').textContent=next.count;$('.remove-bell').disabled=next.count===1;$('.add-bell').disabled=next.count===next.max;
   if(document.activeElement!==$('.bell-profile'))$('.bell-profile').value=next.profile;
-  $('.selected-bell').textContent=`BELL ${next.bell+1}`;$('.stage-caption').textContent=`Bell ${next.bell+1} · ${next.slots[next.bell].name}`;
-  $('.focus-bell').textContent=next.rack?'Focus bell':'Show rack';$('.vibration').setAttribute('aria-pressed',String(next.vibration));
-  if(selection!==next.bell){selection=next.bell;page=0;buildDock();draw();}updateDock();
+  $('.selected-bell').textContent=`BELL ${next.bell+1}`;$('.stage-caption').textContent=`BELL ${next.bell+1} ACTIVE`;
+  $('.focus-bell').setAttribute('aria-label',next.rack?'Focus bell':'Show rack');$('.focus-bell').title=next.rack?'Focus bell':'Show rack';$('.focus-bell').setAttribute('aria-pressed',String(!next.rack));$('.resonance').setAttribute('aria-pressed',String(next.view===2));$('.vibration').setAttribute('aria-pressed',String(next.vibration));
+  if(selection!==next.bell){selection=next.bell;buildDock();draw();}updateDock();
  }
  const refresh=()=>view?.editor._pulso_ui_layout(0);
  view=await mountNativeEditor(plugin,$('canvas'),{...options,sceneOnly:true,onLayout:receive,onSnapshot:snapshot=>{values=snapshot;refresh();updateWidgets();keyboard?.update();},onMidi:(s,k,v)=>{keyboard?.midi(s,k,v);options.onMidi?.(s,k,v);}});
  view.editor._pulso_ui_layout(1);placeDock();keyboard=mountPiano(root,view,plugin.descriptor.name);
- // Fit the native projection without stretching it or changing hit coordinates.
- const sceneSize=new ResizeObserver(()=>{const area=$('.stage-canvas'),canvas=$('canvas'),ratio=view.editor._pulso_ui_scene_width()/view.editor._pulso_ui_scene_height()||604/376;canvas.style.width=Math.max(0,Math.min(area.clientWidth,area.clientHeight*ratio))+'px';});
+ // Cover the stage without stretching the native projection. The visible crop
+ // still maps through the full canvas rectangle to the native picker.
+ const sceneSize=new ResizeObserver(()=>{const area=$('.stage-canvas'),canvas=$('canvas'),ratio=view.editor._pulso_ui_scene_width()/view.editor._pulso_ui_scene_height()||604/376;canvas.style.width=Math.max(0,Math.max(area.clientWidth,area.clientHeight*ratio))+'px';});
  sceneSize.observe($('.stage-canvas'));
  function applyLayout(){root.classList.toggle('stage-collapsed',prefs.collapsed);root.style.setProperty('--stage-width',`${prefs.width}%`);root.style.setProperty('--workspace-height',`${prefs.height}px`);$('.width-divider').setAttribute('aria-valuenow',Math.round(prefs.width));$('.height-divider').setAttribute('aria-valuenow',Math.round(prefs.height));view.setSceneVisible(!prefs.collapsed);placeDock();draw();}
  $('.stage-panel').open=!prefs.collapsed;applyLayout();
  on($('.stage-panel'),'toggle',()=>{const collapsed=!$('.stage-panel').open;if(collapsed===prefs.collapsed)return;prefs.collapsed=collapsed;applyLayout();save();});
  on($('.stage-restore'),'click',()=>{$('.stage-panel').open=true;});
- on(portrait,'change',()=>{page=0;placeDock();draw();});
+ on(portrait,'change',()=>{placeDock();draw();});
  function splitter(selector,key,min,max,step,position){const el=$(selector);let pointer=null,start=0,value=0;
   const change=next=>{prefs[key]=clamp(next,min,max);root.style.setProperty(key==='width'?'--stage-width':'--workspace-height',prefs[key]+(key==='width'?'%':'px'));el.setAttribute('aria-valuenow',Math.round(prefs[key]));};
   on(el,'pointerdown',e=>{if(e.button||pointer!==null)return;e.preventDefault();pointer=e.pointerId;start=position(e);value=prefs[key];el.setPointerCapture(pointer);});
