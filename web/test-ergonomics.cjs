@@ -29,7 +29,7 @@ module.exports=async function ergonomics(page){
  await key.scrollIntoViewIfNeeded();await key.click({modifiers:['Control']});await dialog.waitFor();
  await editor.locator('#profile').selectOption('p1');await editor.locator('#bell').selectOption('2');
  const keyBefore=await page.evaluate(()=>testNode.getParameterValues(false));
- await editor.locator('#profile-mode').check();await editor.locator('#copy-name').fill('My hit');
+ await editor.locator('#profile-mode').click();await editor.locator('#copy-name').fill('My hit');
  assert.match(await editor.locator('#impact-title').textContent(),/Only this key/);
  await editor.getByLabel('X position value',{exact:true}).fill('88');await editor.getByLabel('X position value',{exact:true}).press('Tab');
  await editor.getByLabel('Starting grip value',{exact:true}).fill('80');await editor.getByLabel('Starting grip value',{exact:true}).press('Tab');
