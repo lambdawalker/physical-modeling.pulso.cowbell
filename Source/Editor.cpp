@@ -473,6 +473,7 @@ class Editor final : public UI {
 public:
 #ifdef PULSO_BROWSER_UI
 #include "cc-adapter.inc"
+#include "WebEditor.inc"
 #endif
     Editor():UI(Canvas::width,Canvas::height){
         wk.studioPanel.options.multi=DISTRHO_PLUGIN_NUM_OUTPUTS>2;

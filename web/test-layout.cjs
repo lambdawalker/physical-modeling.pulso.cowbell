@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+// Run against the built WAM, native browser adapter and WebGL scene.
+const {chromium}=require('playwright');
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.resolve(process.argv[2]);
+const server=http.createServer((req,res)=>{
+ const file=path.resolve(root,'.'+req.url.split('?')[0]);
+ if(!file.startsWith(root+path.sep))return res.writeHead(403).end();
+ fs.readFile(file,(error,data)=>{if(error)return res.writeHead(404).end();res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.wasm')?'application/wasm':'text/html');res.end(data);});
+});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:1000},hasTouch:true}),errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+   window.worklets=0;window.draws=0;window.peak=0;
+   for(const type of [WebGLRenderingContext,WebGL2RenderingContext]){const original=type.prototype.drawArrays;type.prototype.drawArrays=function(...args){window.draws++;return original.apply(this,args);};}
+   const Node=AudioWorkletNode;window.AudioWorkletNode=class extends Node{constructor(...args){super(...args);window.testNode=this;window.worklets++;const meter=args[0].createAnalyser();this.connect(meter);const samples=new Float32Array(meter.fftSize);setInterval(()=>{meter.getFloatTimeDomainData(samples);for(const value of samples)window.peak=Math.max(window.peak,Math.abs(value));},10);}};
+  });
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html?view=html`);
+  await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready',null,{timeout:60000});
+  await page.waitForFunction(()=>document.querySelector('canvas').clientWidth>100&&window.draws>0);
+  const read=id=>page.evaluate(async id=>(await testNode.getParameterValues(false,id))[id].value,id);
+  const count=()=>page.locator('.bell-count output').textContent();
+  const before=await read('0');
+  await page.getByRole('button',{name:/Select bell 2:/}).click();await page.getByRole('button',{name:'Play',exact:true}).click();
+  await page.locator('.controls-panel .knob[data-base="40"]').waitFor();
+  const profile=page.locator('.bell-profile'),next=await profile.locator('option').first().getAttribute('value');await profile.selectOption(next);
+  await page.waitForFunction(async value=>(await testNode.getParameterValues(false,'46'))['46'].value===Number(value),next);
+  assert.equal(await read('0'),before,'Editing bell 2 leaves bell 1 untouched');
+  const initial=Number(await count());await page.getByRole('button',{name:'Add bell',exact:true}).click();assert.equal(Number(await count()),initial+1);assert.equal(await page.locator('.selected-bell').textContent(),`BELL ${initial+1}`);
+  await page.getByRole('button',{name:'Remove last bell'}).click();assert.equal(Number(await count()),initial);
+  await page.getByRole('button',{name:/Select bell 1:/}).click();
+  await page.locator('.aim-x').fill('80');await page.locator('.aim-x').press('Enter');await page.locator('.aim-y').fill('42');await page.locator('.aim-y').press('Enter');
+  await page.locator('.aim-pad').focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('.aim-x').inputValue(),'81');
+  await page.locator('.aim-face').selectOption('3');assert.equal(await page.locator('.aim-face').inputValue(),'3');assert.equal(await page.locator('.focus-bell').textContent(),'Show rack','Choosing a surface uses the native focused camera');
+  await page.locator('.aim-shape').selectOption('1');await page.waitForFunction(()=>getComputedStyle(document.querySelector('.aim-variation')).borderRadius==='0px');
+  await page.evaluate(()=>window.peak=0);await page.getByRole('button',{name:'Strike',exact:true}).click();await page.waitForFunction(()=>window.peak>1e-6);
+  await page.getByRole('button',{name:'All',exact:true}).click();
+  for(const group of ['Hand bloom','Edge','Contact','FX','Model / I/O']){await page.getByRole('combobox',{name:'More control groups'}).selectOption(group);assert(await page.locator('.controls-panel .knob').count()>0,`${group} has real controls`);}
+  await page.getByRole('button',{name:'Library',exact:true}).click();assert(await page.locator('.library-panel').isVisible());
+  await page.getByRole('button',{name:'All',exact:true}).click();
+  const width=page.getByRole('separator',{name:'Stage width'});await width.focus();await page.keyboard.press('ArrowRight');assert.equal(await width.getAttribute('aria-valuenow'),'50');
+  const height=page.getByRole('separator',{name:'Workspace height'});await height.focus();await page.keyboard.press('ArrowDown');assert.equal(await height.getAttribute('aria-valuenow'),'450');
+  const saved=await page.evaluate(async()=>{window.originalNode=testNode;return testNode.getParameterValues(false,'0','10','6');});
+  for(const [width,height]of [[1280,1000],[390,844],[320,844],[752,1100],[844,390]]){
+   await page.setViewportSize({width,height});await page.waitForTimeout(180);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`No horizontal page overflow at ${width}×${height}`);
+   const portrait=width<=900&&height>width;
+   await page.waitForFunction(portrait=>!!document.querySelector('.portrait-dock-host .gesture-dock')===portrait,portrait);
+   const canvas=await page.locator('canvas').boundingBox();assert(canvas.width>60&&canvas.height>30,'Visible stage has a drawable size');assert(Math.abs(canvas.width/canvas.height-604/376)<.02,'Scene projection is not stretched');
+   await page.locator('.stage-panel>summary').click();await page.waitForFunction(()=>document.querySelector('.foundry-instrument').classList.contains('stage-collapsed'));
+   assert.equal(await page.locator('.gesture-dock').isVisible(),!portrait,'Portrait collapse hides its stage dock; landscape retains it');
+   await page.waitForTimeout(100);const draws=await page.evaluate(()=>window.draws);await page.waitForTimeout(180);assert.equal(await page.evaluate(()=>window.draws),draws,'Collapsed scene stops WebGL drawing');
+   await page.evaluate(()=>window.peak=0);await page.locator('.piano button[data-midi="60"]').click();await page.waitForFunction(()=>window.peak>1e-6);
+   assert(await page.evaluate(()=>testNode===originalNode&&worklets===1),'Layout changes keep the existing audio worklet');
+   assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false,'0','10','6')),saved,'Layout changes preserve sound settings');
+   if(process.env.SCREENSHOT_DIR){fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,`foundry-${width}x${height}-collapsed.png`),fullPage:true});}
+   await page.getByRole('button',{name:'Expand 3D view'}).click();await page.waitForFunction(()=>!document.querySelector('.foundry-instrument').classList.contains('stage-collapsed'));await page.locator('canvas').scrollIntoViewIfNeeded();await page.waitForFunction(old=>window.draws>old,draws);
+   if(process.env.SCREENSHOT_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,`foundry-${width}x${height}-expanded.png`),fullPage:true});}
+  }
+  // Preferences survive a UI swap; the audio node and sound state stay live.
+  await page.locator('.stage-panel>summary').click();await page.waitForFunction(()=>document.querySelector('.stage-collapsed'));
+  await page.selectOption('#view','native');await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
+  await page.selectOption('#view','html');await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
+  assert(await page.locator('.stage-collapsed').count());assert(await page.evaluate(()=>testNode===originalNode&&worklets===1));
+  assert.deepEqual(errors,[]);console.log(JSON.stringify({product:'Foundry',layouts:10,selection:true,profiles:true,xyAudition:true,splitters:true,collapsedRenderingPaused:true,sameAudioWorklet:true}));
+ }finally{await browser.close();server.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;server.close();});
