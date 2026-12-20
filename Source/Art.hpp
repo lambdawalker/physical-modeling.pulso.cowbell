@@ -13,6 +13,11 @@ using ShellPose=pulso::art::cowbells::Pose;
 using ShellMesh=pulso::art::cowbells::Mesh;
 
 struct Pose : ShellPose {
+    // Look down onto the rack's tilted striking faces instead of into the mouths.
+    // Keep startup and Reset view identical in native, portable and web editors.
+    static constexpr float initialYaw=1.35f,initialPitch=.45f,initialZoom=.9f;
+    Pose(){resetView();}
+    void resetView(){ShellPose::resetView();yaw=initialYaw;pitch=initialPitch;zoom=initialZoom;}
     // A rack holds extended poses. Pass a contiguous array of base poses to Art.
     const Pose* group=nullptr;
     Contact target,preview;
