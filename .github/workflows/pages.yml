@@ -56,7 +56,8 @@ jobs:
           Source/vendor/pulso/common/tools/web/setup.sh "$RUNNER_TEMP/web-toolchain"
           source "$RUNNER_TEMP/web-toolchain/emsdk/emsdk_env.sh"
           scripts/web.sh --sdk "$RUNNER_TEMP/web-toolchain/wam-sdk" --output _site/play
-          node Source/vendor/pulso/common/tools/web/test-engine.mjs _site/play
+          node scripts/test-profile-model.cjs
+          node scripts/test-execution-web.mjs _site/play
           uv run Source/vendor/pulso/common/tools/web/link_page.py _site/index.html
       - name: Check the guide in Chrome
         run: uv run .page-tools/tools/pages/check.py Foundry

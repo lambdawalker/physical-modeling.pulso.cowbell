@@ -19,27 +19,22 @@ int main(){
     {
         Workshop editor;
         Pose camera;
-        auto write=[&](int i,float v){editor.a[i]=v;};
-        editor.rack=false;
-        editor.keyEditor.choose(60,0);
-        auto book=editor.book();
-        editor.keyEditor.assign(book,{0,4},write);
-        camera.yaw=.8f;camera.pitch=-.16f;camera.zoom=1.37f;
+        auto write=[&](int i,float v){if(i>=execution::first)editor.executionData.set(i,v);else editor.a[i]=v;};
+        editor.rack=false;editor.keyEditor.choose(60,0);auto book=editor.book();
         display.paint({1120,800},editor,camera,-1,true);
-        auto& guide=editor.keyEditor.guide;
-        assert(guide.visible&&guide.part==0);
-        int x=guide.anchorX,y=guide.anchorY;
-        assert(guide.at(x,y).face==1);
-        assert(editor.click(x,y,true,write));
-        auto hit=guide.at(x+3,y);
-        assert(hit.face==1);
-        assert(editor.keyEditor.move(x+3,y,book,write));
-        auto saved=book.read(book.route(60));
-        assert(saved[pm::play::Face]==1&&saved[pm::play::X]==int(std::lround(hit.x)));
-        assert(saved[pm::play::Y]==int(std::lround(hit.y)));
-        camera.pan.x+=18;
-        display.paint({1344,960},editor,camera,-1,true);
-        assert(guide.visible&&std::abs(guide.anchorX-x-3-18)<3);
+        auto& e=editor.keyEditor;assert(!e.previewPixels.empty());
+        auto velocity=execution::Editor::knob(execution::Velocity);assert(e.scroll(velocity.cx(),velocity.cy(),1,true,true,book));assert(e.draft.recipe[execution::VelocityVar]==1);e.draft.edit(execution::VelocityVar,0);
+        auto before=book.recipe(0);assert(e.down(150,350,false,editor.input,book,write));
+        assert(e.move(190,375,book,write));e.drag=-1;
+        assert(e.draft.recipe[execution::X]!=before[execution::X]);assert(book.recipe(0)[execution::X]==before[execution::X]);
+        assert(e.down(190,375,true,editor.input,book,write)&&e.audition);e.audition=false;
+        assert(e.down(e.done.cx(),e.done.cy(),false,editor.input,book,write)&&!e.open());
+        assert(book.edited(0)&&book.recipe(0)[execution::X]!=before[execution::X]);
+        e.choose(60,0);display.paint({1344,960},editor,camera,-1,true);assert(!e.previewPixels.empty());
+        const auto point=e.draft.recipe[execution::X];
+        {pm::ui::DialModifiers shift(true);e.down(150,350,false,editor.input,book,write);e.move(170,330,book,write);e.drag=-1;}
+        assert(e.draft.recipe[execution::X]==point&&e.draft.recipe[execution::XVar]>before[execution::XVar]);
+        e.type(27,editor.input,book,write);assert(e.open());e.type(27,editor.input,book,write);assert(!e.open());
     }
     Workshop w;
     Pose p;

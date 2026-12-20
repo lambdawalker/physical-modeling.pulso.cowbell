@@ -22,17 +22,39 @@ module.exports=async function ergonomics(page){
  await variation.click();assert(await close.isVisible());await close.click();assert(!(await close.isVisible()));
  await variation.click();await page.locator('.foundry-wordmark').click();assert(!(await close.isVisible()));
  await variation.click();await page.keyboard.press('Escape');assert(!(await close.isVisible()));assert(await variation.evaluate(el=>el===document.activeElement));
- // The piano configuration button changes the execution book in the real WAM.
- await page.locator('.key-config-track button[data-index="100"]').focus();await page.waitForFunction(()=>document.querySelector('.key-config-strip').scrollLeft===document.querySelector('.piano').scrollLeft);
- const key=page.locator('.key-config-track button[data-index="60"]');await key.scrollIntoViewIfNeeded();await key.click();const dialog=page.locator('.key-config-dialog');assert(await dialog.isVisible());
- await page.evaluate(async()=>window.keyBefore=await testNode.getParameterValues(false));await dialog.locator('[data-setting="part"]').selectOption('1');await dialog.locator('[data-setting="profile"]').selectOption('2');
- await page.waitForFunction(async()=>Object.entries(await testNode.getParameterValues(false)).some(([id,p])=>p.value!==keyBefore[id].value));
- const changed=await page.evaluate(async()=>Object.entries(await testNode.getParameterValues(false)).filter(([id,p])=>p.value!==keyBefore[id].value).map(([id,p])=>[id,p.value]));assert(changed.some(([,v])=>v===20),'Routes key to bell 2 / execution 2 in the native book');
- await dialog.getByRole('button',{name:'Copy to user profile'}).click();assert(Number(await dialog.locator('[data-setting="profile"]').inputValue())>=8);
- await dialog.locator('[data-field="2"]').fill('88');await dialog.locator('[data-field="2"]').press('Tab');
- await dialog.locator('[data-setting="name"]').fill('My hit');await dialog.locator('[data-setting="name"]').press('Tab');
- await page.getByRole('button',{name:'Close key configuration'}).click();await key.click();assert.equal(await dialog.locator('[data-field="2"]').inputValue(),'88');assert.equal(await dialog.locator('[data-setting="name"]').inputValue(),'My hit');
- await dialog.getByRole('button',{name:'Silence key'}).click();assert.match(await dialog.locator('.key-status').textContent(),/silent/);await dialog.getByRole('button',{name:'Use default mapping'}).click();assert.match(await dialog.locator('.key-status').textContent(),/default/);await page.keyboard.press('Escape');assert(!(await dialog.isVisible()));
+ // Ctrl-click opens a draft editor; Save commits to the real execution book.
+ assert.equal(await page.locator('.key-config-strip').count(),0,'Keys have no separate edit-button strip');
+ const key=page.locator('.piano button[data-midi="60"]'),dialog=page.locator('.execution-profile-dialog');
+ const editor=page.frameLocator('iframe[title="Execution profile editor"]');
+ await key.scrollIntoViewIfNeeded();await key.click({modifiers:['Control']});await dialog.waitFor();
+ await editor.locator('#profile').selectOption('p1');await editor.locator('#bell').selectOption('2');
+ const keyBefore=await page.evaluate(()=>testNode.getParameterValues(false));
+ await editor.locator('#profile-mode').click();await editor.locator('#copy-name').fill('My hit');
+ assert.match(await editor.locator('#impact-title').textContent(),/Only this key/);
+ await editor.getByLabel('X position value',{exact:true}).fill('88');await editor.getByLabel('X position value',{exact:true}).press('Tab');
+ await editor.getByLabel('Starting grip value',{exact:true}).fill('80');await editor.getByLabel('Starting grip value',{exact:true}).press('Tab');
+ await editor.locator('#grip-release-toggle').check();await editor.locator('#release-curve').selectOption('linear');
+ const linear=await editor.locator('#grip-envelope').getAttribute('d');await editor.locator('#release-curve').selectOption('smooth');
+ assert.notEqual(await editor.locator('#grip-envelope').getAttribute('d'),linear,'Release curve changes the actual envelope');
+ assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'Draft edits do not mutate saved parameters');
+ await page.evaluate(()=>window.peak=0);await editor.locator('#map').click({button:'right'});
+ await page.waitForFunction(()=>window.peak>1e-6);assert.match(await editor.locator('#preview-result').textContent(),/Auditioning draft/);
+ assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'Audition never saves the draft');
+ await editor.locator('#save').click();await dialog.waitFor({state:'hidden'});
+ await key.click({modifiers:['Control']});await dialog.waitFor();
+ assert.equal(await editor.locator('#profile option:checked').textContent(),'My hit');assert.equal(await editor.locator('#bell').inputValue(),'2');
+ assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),'88');assert.equal(await editor.locator('#release-curve').inputValue(),'smooth');
+ await page.setViewportSize({width:390,height:844});
+ assert(await editor.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Profile editor fits portrait without horizontal overflow');
+ await editor.locator('#close-editor').click();await dialog.waitFor({state:'hidden'});await page.setViewportSize({width:1280,height:1000});
+ // Keyboard-only editing uses the same panel, and Cancel discards changes.
+ await key.focus();await key.press('Control+Enter');await dialog.waitFor();
+ await editor.getByLabel('X position value',{exact:true}).fill('30');await editor.getByLabel('X position value',{exact:true}).press('Tab');
+ await editor.locator('#close-editor').click();await editor.locator('#confirm-discard').click();await dialog.waitFor({state:'hidden'});
+ await key.click({modifiers:['Control']});await dialog.waitFor();assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),'88');
+ await editor.locator('#close-editor').click();await dialog.waitFor({state:'hidden'});
+ // The main 2D surface also supports right-click audition.
+ await page.evaluate(()=>window.peak=0);await page.locator('.aim-pad').click({button:'right'});await page.waitForFunction(()=>window.peak>1e-6);
  // Set a non-default rack pose, then preserve it through two rotations + reload.
  if(await page.locator('.focus-bell').getAttribute('aria-pressed')==='true')await page.locator('.focus-bell').click();
  await page.locator('.camera-settings>summary').click();await page.getByRole('button',{name:'Orbit right',exact:true}).click();await page.getByRole('button',{name:'Zoom in',exact:true}).click();await page.keyboard.press('Escape');

@@ -2,6 +2,7 @@
 #pragma once
 #include "vendor/pulso/common/include/pm/ui/studio.hpp"
 #include "StrikePanel.hpp"
+#include "ExecutionEditor.hpp"
 #include "vendor/pulso/common/include/pm/midi/file.hpp"
 
 struct Workshop {
@@ -33,7 +34,7 @@ struct Workshop {
     }
     StrikePanel strikes;
     bool stageControl(foundry::Pose& camera,int x,int y){
-        if(picking)return false;
+        if(picking||keyEditor.open())return false;
         pointer={};
         input.cancel();
         if(strikes.press(bell,x,y,input,!page&&!compact&&!pointPad.open))return true;
@@ -57,12 +58,13 @@ struct Workshop {
     static constexpr const char* letters="QWERTYUIOPASDFGHJKLZXCVBNM";
     static constexpr const char* strokes[]={"Open mouth","Muted body","Open body","Muted mouth","Choke"};
     static constexpr const char* instruments[]={"Bell 1","Bell 2","Bell 3","Bell 4","Bell 5","Bell 6","Bell 7","Bell 8","Bell 9","Bell 10","Bell 11","Bell 12","Bell 13"};
-    pm::ui::KeyEditor keyEditor;
-    pm::play::Book book()const{return Executions::book(a,slots(a));}
+    foundry::execution::Editor keyEditor;
+    foundry::execution::Data executionData;
+    foundry::execution::Book book()const{return foundry::execution::book(a,slots(a),executionData);}
     int pianoOffset=pm::ui::Piano::home(54),grabX=0,grabY=0,grabOffset=0;
     enum PianoDrag {idle,pressed,panning,scrollbar} pianoDrag=idle;
     pm::ui::RackPiano keyboardLayout()const{
-        return {54,phraseBase,slots(a),5,pianoOffset,keyHeight};
+        return {54,phraseBase,slots(a),5,pianoOffset,keyHeight,false};
     }
     pm::ui::Slots rackSlots=ui::strip;
     void revealBell(){
@@ -161,7 +163,7 @@ struct Workshop {
         pointPad.paint(g,input,pointData(bell));
         surfaceGesture(g);
         auto layout=keyboardLayout();
-        layout.paint(g,[&](int j){return pianoLabel(j);},book(),keyEditor.note,bell);
+        layout.paint(g,[&](int j){return pianoLabel(j);},book(),keyEditor.note,bell,false);
     }
     void strike(int b,unsigned code){
         if(recording&&code)take.push_back({std::chrono::duration<double,std::milli>(Time::now()-takeStart).count(),5*b+int((code>>7)&7),int(code&127),contacts[b]});
@@ -378,6 +380,7 @@ struct Workshop {
             clearBloom();
             for(int i=0;i<total;i++)if(!meter(i))write(i,spec(i).start);
             for(int i=Depths::first;i<parameterCount;++i)write(i,0);
+            for(int i=foundry::execution::first;i<foundry::execution::end;i++)write(i,0);
             if(row==5){
                 bell=0;
                 write(6,1);write(160,4);write(163,24);write(171,-5);
@@ -408,24 +411,27 @@ struct Workshop {
         if(!f){message=save?"Cannot save slot":"File missing or unreadable";return;}
         int start=fit?cal:0;
         if(save){
-            fprintf(f,"343\n");
+            fprintf(f,"344\n");
             for(int i=0;i<total;i++)fprintf(f,"%.9g\n",meter(i)?0.:a[i]);
             for(int i=Depths::first;i<parameterCount;++i)fprintf(f,"%.9g\n",a[i]);
+            for(float v:executionData.v)fprintf(f,"%.9g\n",v);
             message=fclose(f)?"Save failed":"Kit saved";return;
         }
-        float data[parameterCount]{};int version=0;
-        bool ok=fscanf(f,"%d",&version)==1&&(fit?version==221:version==220||version==222||version==223||version==300||version==310||version==340||version==341||version==342||version==343);
+        float data[parameterCount]{},extraExecution[foundry::execution::size]{};int version=0;
+        bool ok=fscanf(f,"%d",&version)==1&&(fit?version==221:version==220||version==222||version==223||version==300||version==310||version==340||version==341||version==342||version==343||version==344);
         int end=version>=340?total:version==310?extraBands:version==300?cpuMeter:version>=222?phraseMeter:legacyMap;
         for(int i=start;ok&&i<end;i++){
             auto k=spec(i);
             ok=fscanf(f,"%f",data+i)==1&&std::isfinite(data[i])&&data[i]>=k.low&&data[i]<=k.high;
         }
-        if(version==341||version==342||version==343)for(int i=Depths::first;ok&&i<(version==341?Depths::end:version==342?Executions::first:parameterCount);++i)
+        if(version==341||version==342||version==343||version==344)for(int i=Depths::first;ok&&i<(version==341?Depths::end:version==342?Executions::first:parameterCount);++i)
             ok=fscanf(f,"%f",data+i)==1&&std::isfinite(data[i])&&data[i]==clean(i,data[i]);
+        if(version==344)for(int i=0;ok&&i<foundry::execution::size;i++)ok=fscanf(f,"%f",extraExecution+i)==1&&std::isfinite(extraExecution[i])&&extraExecution[i]==foundry::execution::clean(foundry::execution::first+i,extraExecution[i]);
         fclose(f);
         if(!ok){message="Invalid file";return;}
         for(int i=start;i<end;i++)if(!meter(i))write(i,data[i]);
         if(!fit)for(int i=Depths::first;i<parameterCount;++i)write(i,data[i]);
+        if(!fit)for(int i=0;i<foundry::execution::size;i++)write(foundry::execution::first+i,extraExecution[i]);
         if(!fit)clearBloom();
         if(!fit&&version<300)for(int i=extension;i<cpuMeter;i++)write(i,spec(i).start);
         if(!fit&&version<340)for(int i=gestureStart;i<total;i++)write(i,spec(i).start);
@@ -500,11 +506,6 @@ struct Workshop {
         input.cancel();
         if(!picking){
             auto piano=keyboardLayout();
-            if(int key=piano.configAt(x,y);key>=0){
-                auto action=piano.action(key);
-                keyEditor.choose(action<0?key:noteForAction(a,action),action>=0&&action<5*slots(a)?action/5:bell);
-                pointPad.open=false;return true;
-            }
             bool viewControl=ui::focus.contains(x,y)||ui::resetView.contains(x,y)||
                 ui::mode.contains(x,y)||ui::model.contains(x,y)||ui::vibration.contains(x,y);
             if(keyEditor.down(x,y,reverse,input,book(),write,viewControl))return true;
@@ -841,7 +842,7 @@ struct Workshop {
             return;
         }
         toolbar(g,pose,threeD);
-        if(keyEditor.open()){keyEditor.paint(g,input,book());return;}
+        if(keyEditor.open()){keyEditor.paint(g,input,book());foundry::Pose previewPose;shape(previewPose,keyEditor.draft.part);keyEditor.preview(g,previewPose,book());return;}
         if(pointPad.open){pointPad.paint(g,input,pointData(bell),true);return;}
         if(!page&&!compact){playPanel(g,pose,active);return;}
         g.frame(side,surface,12);

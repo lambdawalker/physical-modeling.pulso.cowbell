@@ -138,6 +138,7 @@ int main(int argc,char** argv){
     };
     wk.studioPanel.standalone=true;
     auto write=[&](int i,float v){
+        if(i>=foundry::execution::first&&i<foundry::execution::end){wk.executionData.set(i,v);SDL_LockAudioDevice(device);synth.setParameterValue(i,v);SDL_UnlockAudioDevice(device);dirty=true;return;}
         if(wk.studioPanel.modelChange(i,v)){
             SDL_LockAudioDevice(device);
             synth.studio.options.set(i-wk.studioPanel.options.base,v);
@@ -208,6 +209,7 @@ int main(int argc,char** argv){
                 trigger((e.user.code>>7)&127,e.user.code&127,e.user.code>>14);
                 dirty=true;break;
             case SDL_KEYDOWN:{
+                if(wk.keyEditor.open()){wk.keyEditor.type(pm::ui::editorKey(e.key.keysym.sym,SDLK_KP_0,SDLK_KP_1,SDLK_KP_ENTER,SDLK_KP_PERIOD,SDLK_KP_MINUS),wk.input,wk.book(),write);dirty=true;break;}
                 if(wk.input.active()){
                     if(!(e.key.keysym.mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI)))
                         wk.type(pm::ui::editorKey(e.key.keysym.sym,SDLK_KP_0,SDLK_KP_1,SDLK_KP_ENTER,SDLK_KP_PERIOD,SDLK_KP_MINUS),write);
@@ -223,6 +225,13 @@ int main(int argc,char** argv){
                 break;}
             case SDL_MOUSEBUTTONDOWN:{
                 int x=e.button.x,y=e.button.y;
+                if(!wk.keyEditor.open()&&e.button.button==1&&(SDL_GetModState()&KMOD_CTRL)){auto piano=wk.keyboardLayout();int key=piano.indexAt(x,y);if(key>=0){int a=piano.action(key);wk.keyEditor.choose(a<0?key:noteForAction(wk.a,a),a>=0&&a<5*slots(wk.a)?a/5:wk.bell);dirty=true;break;}}
+                if(wk.keyEditor.open()){
+                    pm::ui::DialModifiers modifiers(SDL_GetModState()&KMOD_SHIFT);
+                    wk.keyEditor.down(x,y,e.button.button==3,wk.input,wk.book(),write);
+                    if(wk.keyEditor.audition){synth.executionPreviews.push({wk.keyEditor.draft.part,wk.keyEditor.draft.recipe});wk.keyEditor.audition=false;}dirty=true;break;
+                }
+                if(e.button.button==3&&wk.pointPad.plotArea(wk.pointPad.open).contains(x,y)){synth.auditions.push(wk.strikes.hit(wk.bell,false));dirty=true;break;}
                 if(wk.stageControl(pose,x,y)){
                     if(ui::strikePanel.contains(x,y))threeD=true;
                     dirty=true;break;
@@ -291,6 +300,7 @@ int main(int argc,char** argv){
             case SDL_MOUSEWHEEL:{
                 int x,y;SDL_GetMouseState(&x,&y);
                 x=canvas.localX(x);y=canvas.localY(y);
+                if(wk.keyEditor.scroll(x,y,e.wheel.y,SDL_GetModState()&KMOD_CTRL,SDL_GetModState()&KMOD_SHIFT,wk.book())){dirty=true;break;}
                 if(wk.scrollPiano(x,y,e.wheel.x?e.wheel.x:e.wheel.y)){dirty=true;break;}
                 if(!threeD||wk.picking||!ui::stage.contains(x,y))break;
                 wk.pointer={};pose.zoom=std::clamp(pose.zoom+.07f*e.wheel.y,.55f,1.65f);dirty=true;break;}
