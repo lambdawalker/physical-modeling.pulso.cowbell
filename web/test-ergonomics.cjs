@@ -22,6 +22,7 @@ module.exports=async function ergonomics(page){
  await variation.click();await page.locator('.foundry-wordmark').click();assert(!(await close.isVisible()));
  await variation.click();await page.keyboard.press('Escape');assert(!(await close.isVisible()));assert(await variation.evaluate(el=>el===document.activeElement));
  // The piano configuration button changes the execution book in the real WAM.
+ await page.locator('.key-config-track button[data-index="100"]').focus();await page.waitForFunction(()=>document.querySelector('.key-config-strip').scrollLeft===document.querySelector('.piano').scrollLeft);
  const key=page.locator('.key-config-track button[data-index="60"]');await key.scrollIntoViewIfNeeded();await key.click();const dialog=page.locator('.key-config-dialog');assert(await dialog.isVisible());
  await page.evaluate(async()=>window.keyBefore=await testNode.getParameterValues(false));await dialog.locator('[data-setting="part"]').selectOption('1');await dialog.locator('[data-setting="profile"]').selectOption('2');
  await page.waitForFunction(async()=>Object.entries(await testNode.getParameterValues(false)).some(([id,p])=>p.value!==keyBefore[id].value));
@@ -35,7 +36,8 @@ module.exports=async function ergonomics(page){
  if(await page.locator('.focus-bell').getAttribute('aria-pressed')==='true')await page.locator('.focus-bell').click();
  await page.locator('.camera-settings>summary').click();await page.getByRole('button',{name:'Orbit right',exact:true}).click();await page.getByRole('button',{name:'Zoom in',exact:true}).click();await page.keyboard.press('Escape');
  const camera=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('foundry-html-camera-v1')));
- await page.waitForTimeout(500);const saved=(await camera()).landscape;assert(saved.rack);
+ const scene=await page.locator('.stage-canvas').boundingBox();await page.mouse.move(scene.x+scene.width/2,scene.y+scene.height/2);await page.keyboard.down('Shift');await page.mouse.down({button:'middle'});await page.mouse.move(scene.x+scene.width/2+30,scene.y+scene.height/2+20,{steps:4});await page.mouse.up({button:'middle'});await page.keyboard.up('Shift');
+ await page.waitForTimeout(500);const saved=(await camera()).landscape;assert(saved.rack);assert(Math.abs(saved.x)>4&&Math.abs(saved.y)>4,'Camera includes native pan in pixel units');
  for(const width of [390,752]){
   await page.setViewportSize({width,height:1000});await page.waitForFunction(()=>document.querySelector('.focus-bell').getAttribute('aria-pressed')==='true');
   assert.deepEqual((await camera()).landscape,saved);

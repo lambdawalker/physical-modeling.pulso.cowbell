@@ -111,7 +111,8 @@ export default async function mountFoundry(plugin,root,options={}){
  on(document,'keydown',e=>{
   if(e.defaultPrevented||e.isComposing||root.querySelector('dialog[open]'))return;
   const editing=e.target.closest?.('input,textarea,select,[contenteditable=true]');
-  if(e.key==='Escape'&&(e.target===search||searchHover)&&(!editing||e.target===search)){e.preventDefault();search.value='';draw();return;}
+  if(e.key==='Escape'&&d('.aim-settings').open)return;
+  if(e.key==='Escape'&&(e.target===search||searchHover||search.value)&&(!editing||e.target===search)){e.preventDefault();search.value='';draw();return;}
   if(!searchHover||editing||e.ctrlKey||e.altKey||e.metaKey||e.key.length!==1)return;
   e.preventDefault();search.focus({preventScroll:true});search.value+=e.key;draw();
  },{capture:true});
