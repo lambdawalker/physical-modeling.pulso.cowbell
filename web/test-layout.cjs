@@ -94,6 +94,7 @@ const server=http.createServer((req,res)=>{
   assert(await page.locator('.stage-collapsed').count());assert(await page.evaluate(()=>testNode===originalNode&&worklets===1));
   await require('./test-ergonomics.cjs')(page);
   await require('./test-studio.cjs')(page);
+  await require('./test-native-panels.cjs')(page);
   assert.deepEqual(errors,[]);console.log(JSON.stringify({product:'Foundry',layouts:10,selection:true,profiles:true,xyAudition:true,shiftMapVariation:true,alignedMapButtons:true,splitters:true,collapsedRenderingPaused:true,sameAudioWorklet:true}));
  }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

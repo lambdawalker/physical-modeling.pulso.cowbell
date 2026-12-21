@@ -230,7 +230,25 @@ static void checkButtons(){
     assert(click(ui::playDial(2,true).value)&&w.learn==w.base()+variations[2]);
 }
 
+static void checkPanelAdapters(){
+    Workshop w;
+    auto write=[&](int id,float v){assert(id>=0&&id<parameterCount);w.a[id]=v;};
+    w.a[slotsId]=13;
+    w.copyGroove(write);assert(w.a[sequenceMode]==1);
+    int cell=12*16+7;w.cell=0;w.a[grid(cell)]=0;
+    w.selectStep(cell,write);assert(w.cell==cell&&Stroke::decode(int(w.a[grid(cell)])).velocity==100);
+    w.selectStep(cell,write);assert(w.a[grid(cell)]==0);
+    w.stepTarget=grid(cell);write(w.stepTarget,w.stepValue(0,97));write(w.stepTarget,w.stepValue(1,-9));
+    auto hit=Stroke::decode(int(w.a[grid(cell)]));assert(hit.velocity==97&&hit.ms==-9);
+    w.selectStep(-1,write);w.selectStep(13*16,write);assert(w.cell==cell);
+    w.systemAction(0,write);assert(w.learn==-2);w.systemAction(0,write);assert(w.learn==-1);
+    w.systemAction(2,write);assert(w.exploded);w.systemAction(2,write);assert(!w.exploded);
+    w.systemAction(6,write);assert(w.compact);
+    auto midi=w.midiFile(false);assert(midi.size()>22&&midi[0]=='M'&&midi[1]=='T');
+}
+
 int main(){
+    checkPanelAdapters();
     checkPiano();
     checkContact();
     checkStrikePanel();

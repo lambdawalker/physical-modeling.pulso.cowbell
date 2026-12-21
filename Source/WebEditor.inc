@@ -2,6 +2,7 @@
 // Browser presentation adapter. Native parameter IDs, profiles and audition
 // targets remain owned by Foundry; no DSP or saved-state format is duplicated.
 #include "StudioWeb.inc"
+#include "BrowserPanels.inc"
 
 void browserLayout(bool catalog) override {
     EM_ASM({Module.foundryLayout=({bell:$0,count:$1,max:$2,profile:$3,gesture:$4,grip:$5,shape:$6,xDepth:$7,yDepth:$8,velocityDepth:$9,parameterCount:$10,groups:{},slots:[]});},
@@ -79,6 +80,7 @@ void browserLayout(bool catalog) override {
         EM_ASM({for(const page of ([3,10]))Module.foundryLayout.categoryIds[page]=[...new Set([...(Module.foundryLayout.categoryIds[page]||[]),...Module.foundryLayout.groups[page]])];});
     }
     browserStudio(catalog);
+    browserPanels(catalog);
     EM_ASM({Module.onLayout(Module.foundryLayout);});
 }
 void browserAction(int action,float value,float other) override {
@@ -139,9 +141,9 @@ void browserAction(int action,float value,float other) override {
     case 33: {if(!wk.keyEditor.open())return;auto& e=wk.keyEditor;e.cameraY=std::clamp(value,-4096.f,4096.f);e.invalidateCamera();break;}
     case 34: {if(!wk.keyEditor.open())return;wk.keyEditor.resetCamera();break;}
     case 35: {if(!wk.keyEditor.open())return;break;}
-    case 36: {wk.studioPanel.recordingPreset(wk.micStrip(),int(value),[&](int id,float v){commit(id,v);});break;}
+    case 36: {wk.studioPanel.recordingPreset(wk.micStrip(),int(value),[&](int id,float v){browserWrite(id,v);});break;}
 
-    default:return;
+    default:if(!browserPanelAction(action,value,other))return;
     }
     values=wk.values();active=-1;preview();repaint();
 }
