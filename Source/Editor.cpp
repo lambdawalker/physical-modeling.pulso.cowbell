@@ -6,6 +6,9 @@
 #include "vendor/pulso/common/include/pm/midi/file.hpp"
 #include "vendor/pulso/common/include/pm/ui/piano.hpp"
 #include "vendor/pulso/common/include/pm/ui/surface_pad.hpp"
+#ifdef PULSO_BROWSER_UI
+#include "surface-map.hpp"
+#endif
 #include <vector>
 #ifdef FOUNDRY_PORTABLE_UI
 #include "Art.hpp"

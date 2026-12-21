@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Browser presentation adapter. Native parameter IDs, profiles and audition
 // targets remain owned by Foundry; no DSP or saved-state format is duplicated.
-#include "surface-map.hpp"
 #include "StudioWeb.inc"
 #include "BrowserPanels.inc"
 
