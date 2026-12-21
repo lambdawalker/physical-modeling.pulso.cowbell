@@ -23,7 +23,7 @@ export function mountWorkbench(host,options){
  }
 
  function render(){
-  for(const [,w]of stepWidgets)w.cancel();stepWidgets=[];ui.reset();if(!active||!data)return;stamp=`${section}:${slot}:${count}:${Math.floor(slot/4)}`;
+  for(const [,w]of stepWidgets)w.cancel();stepWidgets=[];ui.reset();if(!active||!data)return;stamp=`${section}:${slot}:${count}:${Math.floor(slot/4)}`;on(host,'click',()=>{fileMessage='';},{capture:true});
   const header=el('header','studio-header');header.append(el('h2','',section.toUpperCase()),button('Close',()=>choose('All')));host.append(header);
   if(section==='Arrange'||section==='Steps')host.append(ui.tabs(['Arrange','Steps'],section==='Arrange'?0:1,n=>choose(n?'Steps':'Arrange'),'Sequencer panels'));
   const content=el('div','studio-content');host.append(content);
@@ -59,7 +59,7 @@ export function mountWorkbench(host,options){
   if(!active||!data)return;ui.update();
   const transport=$('.work-transport');if(transport){transport.textContent=get(data.transport)?'Stop':'Start';transport.setAttribute('aria-pressed',String(!!get(data.transport)));}
   if(section==='Steps'){
-   const play=Number(get(data.stepMeter)||0),phase=play?(Math.floor(play)-1)%16:-1;
+   const play=Number(get(data.stepMeter)||0),phase=play?(Math.floor(play)-1+(Number(get(data.clave))===2?8:0))%16:-1;
    for(const key of host.querySelectorAll('[data-cell]')){const index=Number(key.dataset.cell),s=data.cells?.[index];if(!s)continue;key.textContent=s.velocity?'OTBMC'[s.art]:'';key.setAttribute('aria-label',`${key.title}: ${s.velocity?data.strokes[s.art]+', velocity '+s.velocity:'empty'}`);key.setAttribute('aria-pressed',String(index===data.cell));key.classList.toggle('step-on',!!s.velocity);key.classList.toggle('step-playing',index%16===phase);}
    for(const [key,w]of stepWidgets)w.update(data.cells?.[data.cell]?.[key]||0);
    for(const section of host.querySelectorAll('[data-section]'))section.classList.toggle('chain-unused',Number(section.dataset.section)>=get(data.length));

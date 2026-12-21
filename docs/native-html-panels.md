@@ -46,7 +46,9 @@ calibration arrays, routing data and meters stay out of generic knobs and search
 ## Duplicate-control policy
 
 The retired gesture/grip/hand-bloom/glancing/double-hit controls remain retired.
-Native sequencer hit labels are the existing execution mappings, not newly
+The remaining canonical lip and stick controls are grouped under Shell and
+Mallet; duplicate Rebound IDs are removed from each displayed list. Native
+sequencer hit labels are the existing execution mappings, not newly
 introduced engine parameters. Shared friction remains in Mallet. The Contact
 panel links to the existing Mallet controls and execution editor. Recording
 panels reference canonical IDs; imported room level, mic placement and outputs

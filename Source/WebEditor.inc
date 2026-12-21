@@ -141,6 +141,7 @@ void browserAction(int action,float value,float other) override {
     case 33: {if(!wk.keyEditor.open())return;auto& e=wk.keyEditor;e.cameraY=std::clamp(value,-4096.f,4096.f);e.invalidateCamera();break;}
     case 34: {if(!wk.keyEditor.open())return;wk.keyEditor.resetCamera();break;}
     case 35: {if(!wk.keyEditor.open())return;break;}
+    case 90:webPanel=std::clamp(int(value),0,2);return; // HTML visibility does not alter the 3D scene.
     case 36: {wk.studioPanel.recordingPreset(wk.micStrip(),int(value),[&](int id,float v){browserWrite(id,v);});break;}
 
     default:if(!browserPanelAction(action,value,other))return;

@@ -94,7 +94,10 @@ const server=http.createServer((req,res)=>{
   assert(await page.locator('.stage-collapsed').count());assert(await page.evaluate(()=>testNode===originalNode&&worklets===1));
   await require('./test-ergonomics.cjs')(page);
   await require('./test-studio.cjs')(page);
-  await require('./test-native-panels.cjs')(page);
+  try{await require('./test-native-panels.cjs')(page);}catch(error){
+   console.error('Panel failure',JSON.stringify({errors,state:await page.evaluate(()=>({polar:document.querySelector('.recording-polar')?.dataset,fields:[...document.querySelectorAll('.recording-panel select')].map(e=>({label:e.getAttribute('aria-label'),id:e.dataset.parameter,value:e.value})),status:document.querySelector('.work-status')?.textContent}))}));
+   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'panels-failure.png'),fullPage:true});throw error;
+  }
   assert.deepEqual(errors,[]);console.log(JSON.stringify({product:'Foundry',layouts:10,selection:true,profiles:true,xyAudition:true,shiftMapVariation:true,alignedMapButtons:true,splitters:true,collapsedRenderingPaused:true,sameAudioWorklet:true}));
  }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

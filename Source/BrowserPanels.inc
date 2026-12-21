@@ -34,7 +34,7 @@ void browserPanels(bool catalog){
             }
         }
         p.page=savedPage;p.secondary=savedB;
-        EM_ASM({Object.assign(Module.foundryPanels.work,{tempo:String($0),transport:String($1),mode:String($2),length:String($3),stepMeter:$4,meters:{cpu:$5,peak:$6,modes:$7,bands:[],bells:[]}});},161,162,sequenceMode,chainLength,stepMeter,cpuMeter,peakMeter,modeMeter);
+        EM_ASM({Object.assign(Module.foundryPanels.work,{clave:String($8),tempo:String($0),transport:String($1),mode:String($2),length:String($3),stepMeter:$4,meters:{cpu:$5,peak:$6,modes:$7,bands:[],bells:[]}});},161,162,sequenceMode,chainLength,stepMeter,cpuMeter,peakMeter,modeMeter,claveId);
         for(int i:{int(claveId),int(fillId),int(sequenceMode),int(chainLength),161,162})EM_ASM({Module.foundryPanels.work.arrange.push(String($0));},i);
         for(int i=0;i<maxSlots*16;i++)EM_ASM({Module.foundryPanels.work.gridIds.push(String($0));},grid(i));
         EM_ASM({Module.foundryPanels.work.choices={};});
@@ -60,7 +60,7 @@ void browserPanels(bool catalog){
         double angle=(p.secondary?p.read(p.local(m,fx::angleB)):m.angle)*pm::acoustic::rad;
         if(placement.v[pm::acoustic::reverse])angle+=3.14159265358979;
         double az=placement.v[pm::acoustic::azimuth]*pm::acoustic::rad;
-        EM_ASM({Module.foundryPanels.recording.polar=({enabled:!!$0,points:[],capsule:[$1,$2]});},placement.type(),std::cos(placement.v[pm::acoustic::elevation]*pm::acoustic::rad)*std::sin(az),-std::cos(placement.v[pm::acoustic::elevation]*pm::acoustic::rad)*std::cos(az));
+        EM_ASM({Module.foundryPanels.recording.polar=({enabled:!!$0,pattern:$0,points:[],capsule:[$1,$2]});},placement.type(),std::cos(placement.v[pm::acoustic::elevation]*pm::acoustic::rad)*std::sin(az),-std::cos(placement.v[pm::acoustic::elevation]*pm::acoustic::rad)*std::cos(az));
         for(int i=0;i<=96;i++){
             double t=i*6.28318530718/96,gain=pm::acoustic::polar(placement.type(),std::cos(t-angle));
             EM_ASM({Module.foundryPanels.recording.polar.points.push([$0,$1,$2]);},std::abs(gain)*std::sin(t+az),-std::abs(gain)*std::cos(t+az),gain);
@@ -95,7 +95,6 @@ bool browserPanelAction(int action,float value,float other){
     case 71:if(wk.learn==-2&&value>=0&&value<parameterCount&&!meter(int(value))&&!foundry::canonical::retired(int(value))){wk.learn=int(value);wk.message="Move a MIDI controller";}break;
     case 72:wk.compact=false;break;
     case 73:for(int field=23;field<=29;field++)write(wk.base()+field,controls[field].start);break;
-    case 90:webPanel=std::clamp(int(value),0,2);break;
     default:return false;
     }
     return true;

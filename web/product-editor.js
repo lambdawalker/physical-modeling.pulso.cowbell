@@ -72,7 +72,12 @@ export default async function mountFoundry(plugin,root,options={}){
   }
   return card;}
  function cancelWidgets(bank){for(const list of bank.values())for(const w of list)w.cancel();bank.clear();}
- function inExtra(id,name){const n=Number(id),end=catalog.studio?.modelEnd??catalog.modelStart;return n>=layout.parameterCount&&n<end&&((name==='FX'?n<catalog.fxEnd:n>=catalog.modelStart)||categoryFilters[name].test(info[id].label));}
+ function inExtra(id,name){
+  const n=Number(id),end=catalog.studio?.modelEnd??catalog.modelStart;
+  if(name==='FX')return n>=layout.parameterCount&&n<catalog.fxEnd||(catalog.panels?.recording.categories[id]||[]).some(tag=>tag.split(' ').includes('FX'));
+  return n>=layout.parameterCount&&n<end&&(n>=catalog.modelStart||categoryFilters[name].test(info[id].label));
+ }
+
  function owner(id){const match=info[id]?.label.match(/^(Bell|Slot|Pickup) (\d+) /);return match?{slot:Number(match[2])-1,mic:match[1]==='Pickup'}:null;}
  function searchable(id){const own=owner(id);return !own||(own.slot<layout.count&&(prefs.searchAll||own.slot===layout.bell));}
  function matches(){
@@ -83,7 +88,9 @@ export default async function mountFoundry(plugin,root,options={}){
   else if(category==='FX'||category==='Model / I/O'){
    return entries.filter(({id})=>!catalog.retired?.includes(id)&&searchable(id)&&inExtra(id,category));
   }else ids=category==='Play'?[...layout.groups[0]]:layout.groups[groups[category]]||[];
-  return ids.filter(id=>info[id]&&!catalog.retired?.includes(id)).map(id=>({id,depth:pairs[id]}));
+  if(category==='Mallet')ids=[...ids,...(layout.groups[16]||[])];
+  if(category==='Shell')ids=[...ids,...(layout.groups[15]||[])];
+  return [...new Set(ids)].filter(id=>info[id]&&!catalog.retired?.includes(id)).map(id=>({id,depth:pairs[id]}));
  }
  function draw(){
   if(!layout)return;cancelWidgets(widgets);$('.knobs').replaceChildren();
@@ -224,6 +231,7 @@ export default async function mountFoundry(plugin,root,options={}){
    const tag=(id,name)=>{if(!categoryIds.has(id))categoryIds.set(id,new Set());categoryIds.get(id).add(name);};
    for(const [name,page]of Object.entries(groups))if(page!==null)for(const id of next.categoryIds[page]||[]){tag(id,name);if(groupNames[name])tag(id,groupNames[name]);}
    for(const [id,names]of Object.entries(next.panels?.recording.categories||{}))for(const name of names)tag(id,name);
+   for(const [page,name]of [[15,'Shell'],[16,'Mallet']])for(const id of next.categoryIds[page]||[])tag(id,name);
    const sections={Bodies:['radiation','sympathy','persistence','damper','rest_part','rest_x','rest_y','pressure'],Player:['hands','alternate','humanize','profiles','style','left_power','right_power','left_scatter','right_scatter','left_touch','right_touch'],Outputs:['custom_ir','route','independent_out'],Inspect:['analyzer','modes','mode']};
    for(const [name,keys]of Object.entries(sections))for(const key of keys){const f=next.studio?.fields[key];if(f)tag(f.id,name);}
    for(const {id,depth}of entries){for(const name of Object.keys(categoryFilters))if(inExtra(id,name))tag(id,name);if(depth)for(const name of categoryIds.get(depth)||[])tag(id,name);}
