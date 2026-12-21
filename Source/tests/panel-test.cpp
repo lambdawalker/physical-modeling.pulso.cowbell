@@ -2,6 +2,7 @@
 #include <array>
 #include <cassert>
 #include <cstring>
+#include <memory>
 #include "vendor/pulso/common/include/pm/ui/storage.hpp"
 #include "Art.hpp"
 // No native drag or display is needed to exercise the shared input mapping.
@@ -67,18 +68,11 @@ static void checkPiano(){
             assert(r.x>=ui::keys.x&&r.x+r.w<=ui::keys.x+ui::keys.w);
         }
     }
-    w.page=16;
-    int x=ui::gestureSelect.cx(),y=ui::gestureSelect.cy();
-    assert(w.controller(gestureId(0))==26&&w.controller(gestureId(0,slideSpeed))==105);
-    assert(w.click(x,y,true,write,true)&&w.a[gestureId(0)]==int(AutomaticEdge));
-    assert(w.click(x,y,true,write)&&w.a[gestureId(0)]==int(OriginalHit));
-    assert(w.click(x-55,y,true,write)&&w.a[gestureId(0)]==int(AutomaticEdge));
-    assert(w.click(x+55,y,true,write)&&w.a[gestureId(0)]==int(OriginalHit));
-    w.learn=-2;
-    assert(w.click(x,y,true,write)&&w.learn==gestureId(0));
-    w.receive(42*128+90,write);
-    assert(w.controller(gestureId(0))==42);
-    assert(w.a[gestureId(0)]==int(HandBloom)&&w.a[gestureId(1)]==int(OriginalHit));
+    // Retired dock hit areas must not edit hidden Gesture or Grip parameters.
+    auto old=w.a[gestureId(0)];
+    assert(w.at(pm::ui::dockChoice().knob.cx(),pm::ui::dockChoice().knob.cy())==-1);
+    assert(w.a[gestureId(0)]==old);
+
 }
 
 static void checkStrikePanel(){
@@ -97,7 +91,7 @@ static void checkStrikePanel(){
     assert(click(ui::sideView)&&target.point.face==Areas::side);
     auto write=[&](int i,float value){w.a[i]=value;};
     for(int field=0;field<2;++field){
-        auto r=pm::ui::PointPad::number(field);
+        auto r=SurfacePad::number(field);
         assert(w.click(r.cx(),r.cy(),true,write));
         type('2'+field);type('0');type(13);
         assert(target.value(field)==20+field*10);
@@ -125,13 +119,28 @@ static void checkStrikePanel(){
     assert(w.bell==1&&lip.action==8&&lip.velocity==112);
     assert(panel.hit(1,false).action==5&&panel.targets[1].point==lip.point);
     assert(panel.hit(0,false).pack()==hit.pack());
-    w.page=16;
-    auto badge=ui::gestureBadge;
-    assert(w.click(badge.cx(),badge.cy(),true,write));
-    for(int key:{'4','5','\r'})w.type(key,write);
-    assert(w.controller(gestureId(1))==45);
-    assert(w.click(badge.cx(),badge.cy(),true,write));w.type(127,write);
-    assert(w.controller(gestureId(1))==26);
+    // The dock's shape control changes only display coordinates; dragging the
+    // shaped map still edits normalized X/Y. Shift-drag edits spread alone.
+    auto original=panel.targets[1].point;int writes=0;
+    auto assign=[&](int i,float value){++writes;w.a[i]=value;};
+    auto toggle=SurfacePad::shapeToggle;
+    assert(w.click(toggle.cx(),toggle.cy(),true,assign)&&w.pointPad.surfaceShape&&writes==0);
+    assert(panel.targets[1].point==original);
+    for(auto f:{Areas::front,Areas::bend,Areas::side}){
+        panel.targets[1].point.face=f;
+        w.pointPad.face=f==Areas::front?0:f==Areas::bend?1:2;
+        auto point=w.pointPad.project(.75,.8);
+        assert(w.editPoint(point.first,point.second,true,false,assign));w.pointPad.drag=-1;
+        assert(std::abs(int(panel.targets[1].point.x)-95)<=2&&std::abs(int(panel.targets[1].point.y)-102)<=2);
+    }
+    auto anchor=panel.targets[1].point;
+    {pm::ui::DialModifiers shift(true);auto map=w.pointPad.plotArea(false);w.editPoint(map.cx(),map.cy(),true,false,assign);w.editPoint(map.cx()+20,map.cy()-15,false,false,assign);w.pointPad.drag=-1;}
+    assert(panel.targets[1].point==anchor&&panel.targets[1].spreadX>0&&panel.targets[1].spreadY>0&&writes==0);
+    panel.targets[1].set(5,47);panel.targets[1].set(6,1);auto q=w.auditionRecipe(panel.hit(1,false));assert(q[foundry::execution::XVar]>0&&q[foundry::execution::YVar]>0&&q[foundry::execution::AreaAngle]==47&&q[foundry::execution::Shape]==1);
+    auto sound=[&](foundry::execution::Recipe recipe){auto engine=std::make_unique<Engine>();engine->voices[1].configure(48000);engine->execute(1,recipe,-1,112./127.,48000);std::vector<double> result;for(int i=0;i<1000;i++)result.push_back(engine->voices[1].tick(48000,1));return result;};
+    auto varied=sound(q);q.set(foundry::execution::XVar,0);q.set(foundry::execution::YVar,0);assert(varied!=sound(q));
+    auto expand=SurfacePad::tool(2);assert(w.click(expand.cx(),expand.cy(),true,assign)&&w.pointPad.open);
+    auto close=SurfacePad::close;assert(w.click(close.cx(),close.cy(),true,assign)&&!w.pointPad.open);
 }
 
 static void checkMidiTake(){
@@ -158,16 +167,16 @@ static void checkContact(){
     w.contacts[1]={foundry::Areas::side,64,100};
     w.a[gestureId(1)]=GlancingEdge;
     w.scene(p);
-    assert(p.lip==1&&p.slide>0);
+    assert(p.lip==1&&p.slide==0);
     assert(w.group[1].lip==0&&w.group[1].slide==0);
     w.a[gestureId(0)]=HandBloom;
     w.scene(p);
-    assert(p.bloom&&p.lip==1);
+    assert(!p.bloom&&p.lip==1);
     w.contacts[0]={};
     w.contacts[1]={};
     w.scene(p);
-    assert(p.bloom&&p.lip==0);
-    assert(w.group[1].lip==1&&w.group[1].slide==1);
+    assert(!p.bloom&&p.lip==0);
+    assert(w.group[1].lip==0&&w.group[1].slide==0);
 }
 
 static void checkButtons(){
@@ -202,9 +211,9 @@ static void checkButtons(){
     assert(w.flatPad(ui::flatPad(0).cx(),ui::stage.cy(),true)==3);
     assert(w.flatPad(ui::flatPad(1).cx(),ui::stage.cy(),false)==2);
     for(int j=0;j<7;j++){
-        int field=variations[j];
-        enter(ui::playDial(j,true).value,"0");assert(w.values()[field]==0);
-        enter(ui::playDial(j,true).value,"25");assert(w.values()[field]==25);
+        int field=variationFor(w.bell,w.playId(j));if(field<0)continue;
+        enter(ui::playDial(j,true).value,"0");assert(w.a[field]==0);
+        enter(ui::playDial(j,true).value,"25");assert(w.a[field]==25);
     }
     assert(w.at(810,125)==-1&&w.at(810,239)==-1);
     for(int j=0;j<7;j++)assert(click(ui::tab(j))&&w.page==j);
@@ -225,7 +234,25 @@ static void checkButtons(){
     assert(click(ui::playDial(2,true).value)&&w.learn==w.base()+variations[2]);
 }
 
+static void checkPanelAdapters(){
+    Workshop w;
+    auto write=[&](int id,float v){assert(id>=0&&id<parameterCount);w.a[id]=v;};
+    w.a[slotsId]=13;
+    w.copyGroove(write);assert(w.a[sequenceMode]==1);
+    int cell=12*16+7;w.cell=0;w.a[grid(cell)]=0;
+    w.selectStep(cell,write);assert(w.cell==cell&&Stroke::decode(int(w.a[grid(cell)])).velocity==100);
+    w.selectStep(cell,write);assert(w.a[grid(cell)]==0);
+    w.stepTarget=grid(cell);write(w.stepTarget,w.stepValue(0,97));write(w.stepTarget,w.stepValue(1,-9));
+    auto hit=Stroke::decode(int(w.a[grid(cell)]));assert(hit.velocity==97&&hit.ms==-9);
+    w.selectStep(-1,write);w.selectStep(13*16,write);assert(w.cell==cell);
+    w.systemAction(0,write);assert(w.learn==-2);w.systemAction(0,write);assert(w.learn==-1);
+    w.systemAction(2,write);assert(w.exploded);w.systemAction(2,write);assert(!w.exploded);
+    w.systemAction(6,write);assert(w.compact);
+    auto midi=w.midiFile(false);assert(midi.size()>22&&midi[0]=='M'&&midi[1]=='T');
+}
+
 int main(){
+    checkPanelAdapters();
     checkPiano();
     checkContact();
     checkStrikePanel();
@@ -234,6 +261,16 @@ int main(){
     Workshop w;
     w.a[slotsId]=maxSlots;
     w.bell=2;
+    // Capsule clearance is literal centimetres, using the same shell envelope
+    // as acoustic radiation. The bell's default axis faces its front wall.
+    for(float cm:{3.f,30.f,150.f}){
+        w.a[baseFor(2)+32]=cm;foundry::Pose pose;w.shape(pose,2);
+        const auto size=shellSize(w.values());assert(pose.pickup[0].active);
+        assert(std::abs(pose.pickup[0].position.z*9.5-(size.depth+2*size.wall)/20-cm)<.001);
+        assert(std::abs(pose.pickup[0].position.x)<1.e-6&&std::abs(pose.pickup[0].position.y)<1.e-6);
+        assert(!pose.pickup[1].active);
+    }
+    w.a[baseFor(2)+32]=30;
     auto click=[&](int x,int y){return w.click(x,y,true,[&](int i,float v){
         assert(i==baseFor(2)+6);w.a[i]=v;
     });};
@@ -256,31 +293,6 @@ int main(){
     assert(click(ui::profile.x+ui::profile.w-6,27)&&w.values()[6]==bellOrder.back());
     assert(click(ui::profile.x+ui::profile.w-6,27)&&w.values()[6]==bellOrder.front());
     auto write=[&](int id,float value){w.a[id]=value;};
-    for(int j=0;j<3;j++){
-        auto tab=ui::gestureTab(j);
-        assert(w.click(tab.cx(),tab.cy(),true,write)&&w.page==14+j);
-        int x=ui::gestureSelect.cx(),y=ui::gestureSelect.cy(),id=gestureId(2);
-        if(j==0){
-            assert(w.click(x,y,true,write)&&w.a[id]==int(HandBloom));
-            assert(w.click(x,y,true,write)&&w.a[id]==int(OriginalHit));
-        }else if(j==1){
-            assert(!w.click(x,y,true,write)&&w.a[id]==int(OriginalHit));
-        }else for(int mode=1;mode<=7;mode++){
-            assert(w.click(x,y,true,write)&&w.a[id]==mode%7);
-            if(!hasBloom(mode%7)){
-                w.page=14;
-                assert(w.click(x,y,true,write)&&hasBloom(int(w.a[id])));
-                assert(w.click(x,y,true,write)&&w.a[id]==mode%7);
-                w.page=16;
-            }
-        }
-        assert(w.a[gestureId(0)]==int(OriginalHit));
-    }
-    w.learn=-2;
-    assert(w.click(794,ui::row(4).cy(),true,write));
-    w.receive(72*128+127,write);
-    assert(w.a[gestureId(2,pairSensitivity)]==100);
-    assert(learnTarget(int(w.a[mapStart]))==gestureId(2,pairSensitivity));
     auto endpoints=[&](int id,pm::ui::Dial dial){
         int x=dial.knob.cx()+(dial.ring==2?dial.knob.w/2-4:0),y=dial.knob.cy();
         assert(w.at(x,y)==id && w.beginTurn(id,y)==id);
@@ -295,11 +307,11 @@ int main(){
             if(w.page==6||w.page==12||w.page==13)continue;
             for(int j=0;j<7;j++){
                 if(!w.page){
-                    endpoints(w.base()+rows[j],ui::playDial(j));
-                    endpoints(w.base()+variations[j],ui::playDial(j,true));
+                    endpoints(w.playId(j),ui::playDial(j));
+                    int variation=variationFor(w.bell,w.playId(j));if(variation>=0)endpoints(variation,ui::playDial(j,true));
                     continue;
                 }
-                int i=w.id(j);
+                int i=w.id(j);if(foundry::canonical::retired(i))continue;
                 assert(!meter(i));
                 if(discrete(i))continue;
                 for(int p=0;p<(w.page==1?bellCount:1);p++){

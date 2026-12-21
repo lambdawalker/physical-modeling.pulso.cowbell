@@ -22,7 +22,7 @@ Each area gets 128 X values. That gives the narrow bend as much control resoluti
 
 ![A teal strip follows the bend under the crosshair. The amber circle marks the previous hit.](../Screenshots/ES15.png)
 
-Now keep X at 64 and repeat on each area at Y 8, then Y 95. Y runs from the mouth at 0 toward the crown at 127. The rolled lip continues through the bend. Stick diameter, angle, edge radius and shell length determine how far up the wall the stick can still catch it. Set **Edge proximity** to zero to isolate the wall response. The clamp, back, interior and stand are outside the playing surface.
+Now keep X at 64 and repeat on each area at Y 8, then Y 95. Y runs from the mouth at 0 toward the crown at 127. The rolled lip continues through the bend. Stick diameter, angle, edge radius and shell length determine how far up the wall the stick can still catch it. There is no separate Edge proximity multiplier. The clamp, back, interior and stand are outside the playing surface.
 
 ## What a note captures
 
@@ -35,11 +35,11 @@ For a MIDI example, use the factory note map with no learned overrides. Send the
 | Center of the bend | 64 | 64 | 95 | 60 | 105 |
 | Bend near the lip | 64 | 64 | 8 | 60 | 105 |
 
-The note picks Bell 1. Channel 10 remembers the aim. The point stays with the impact and its rebound. Changing X while the bell rings sets up the next hit. To damp the current ring, move grip with **CC1 on channel 1**, the channel for Bell 1. Mallet angle (CC21) and tangential velocity (CC105) also belong to that bell.
+The note picks Bell 1. Channel 10 remembers the aim. The point stays with the impact and its rebound. Changing X while the bell rings sets up the next hit. To damp the current ring, move grip with **CC1 on channel 1**, the channel for Bell 1. The execution profile owns mallet angle and tangential motion.
 
 - **Independent positions.** Use separate note channels for simultaneous hits with different coordinates. Two notes on the same channel at the same instant share its aim. The editor keeps a separate target for each bell.
-- **Open, muted and choke.** With XY active, the point supplies the placement for both mouth and body notes. Open and muted strikes still behave differently. Note 64 chokes Bell 1. Hand Bloom can change grip during the ring. CC26 cannot force a lip contact at the crown.
-- **Classic playing.** Before any XY controller, the usual note and Classic position determine placement. Send CC121 on the note channel before the next note to clear its aim. CC20 also exits XY and sets Classic position on its addressed bell. The built-in phrases and step patterns use classic placement.
+- **Open, muted and choke.** With XY active, the point supplies the placement for both mouth and body notes. Open and muted strikes still behave differently. Note 64 chokes Bell 1. The profile grip envelope can open during the ring; legacy Gesture modes no longer change placement.
+- **Profile playing.** Each mapped note resolves its execution profile. Main-surface audition is separate; it never edits a shared profile. Send CC121 to clear channel offsets. Sequence articulation codes are translated to execution recipes at the input boundary.
 - **Recording.** In **More → System**, use **Record MIDI take** and **Stop and save take**. The file puts classic hits on channel 1 and positional hits on channels 2–14 for Bells 1–13. Each positional note has area, X and Y events ahead of it. Preserve the channels and controllers when importing. Use the same kit, grip and variation settings for comparison.
 
 ## Where the sound comes from

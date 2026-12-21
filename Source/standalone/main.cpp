@@ -138,6 +138,7 @@ int main(int argc,char** argv){
     };
     wk.studioPanel.standalone=true;
     auto write=[&](int i,float v){
+        if(i>=foundry::execution::first&&i<foundry::execution::end){wk.executionData.set(i,v);SDL_LockAudioDevice(device);synth.setParameterValue(i,v);SDL_UnlockAudioDevice(device);dirty=true;return;}
         if(wk.studioPanel.modelChange(i,v)){
             SDL_LockAudioDevice(device);
             synth.studio.options.set(i-wk.studioPanel.options.base,v);
@@ -156,6 +157,14 @@ int main(int argc,char** argv){
     };
     while(running){
         pollMidi();
+        SDL_LockAudioDevice(device);
+        synth.drainCanonicalChanges([&](int id,float value){
+            if(id>=foundry::execution::first)wk.executionData.set(id,value);
+            else if(id<parameterCount)wk.a[id]=value;
+            else wk.studioPanel.values.set(id-parameterCount,value,pm::dsp::studio::microphone);
+            dirty=true;
+        });
+        SDL_UnlockAudioDevice(device);
         if(test&&SDL_GetTicks()>=next){
             if(testIndex==5)break;
             postNote(midiBase(wk.a)+testIndex++,108);next=SDL_GetTicks()+260;
@@ -169,6 +178,7 @@ int main(int argc,char** argv){
             wk.studioPanel.phase=.005*SDL_GetTicks();dirty=true;
         }
         if(SDL_WaitEventTimeout(&e,10)){
+            pm::ui::DialModifiers modifiers(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT&&(SDL_GetModState()&KMOD_SHIFT));
             if(e.type==SDL_DROPFILE){
                 synth.studio.measured.load(e.drop.file,48000);
                 SDL_free(e.drop.file);continue;
@@ -207,6 +217,7 @@ int main(int argc,char** argv){
                 trigger((e.user.code>>7)&127,e.user.code&127,e.user.code>>14);
                 dirty=true;break;
             case SDL_KEYDOWN:{
+                if(wk.keyEditor.open()){wk.keyEditor.type(pm::ui::editorKey(e.key.keysym.sym,SDLK_KP_0,SDLK_KP_1,SDLK_KP_ENTER,SDLK_KP_PERIOD,SDLK_KP_MINUS),wk.input,wk.book(),write);dirty=true;break;}
                 if(wk.input.active()){
                     if(!(e.key.keysym.mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI)))
                         wk.type(pm::ui::editorKey(e.key.keysym.sym,SDLK_KP_0,SDLK_KP_1,SDLK_KP_ENTER,SDLK_KP_PERIOD,SDLK_KP_MINUS),write);
@@ -222,16 +233,26 @@ int main(int argc,char** argv){
                 break;}
             case SDL_MOUSEBUTTONDOWN:{
                 int x=e.button.x,y=e.button.y;
+                pm::ui::DialModifiers modifiers(e.button.button==SDL_BUTTON_LEFT&&(SDL_GetModState()&KMOD_SHIFT));
+                if(!wk.keyEditor.open()&&e.button.button==1&&(SDL_GetModState()&KMOD_CTRL)){auto piano=wk.keyboardLayout();int key=piano.indexAt(x,y);if(key>=0){int a=piano.action(key);wk.keyEditor.choose(a<0?key:noteForAction(wk.a,a),a>=0&&a<5*slots(wk.a)?a/5:wk.bell);dirty=true;break;}}
+                if(wk.keyEditor.open()){
+                    wk.keyEditor.down(x,y,e.button.button==3,wk.input,wk.book(),write,SDL_GetModState()&KMOD_SHIFT,e.button.button,SDL_GetModState()&KMOD_CTRL);
+                    if(wk.keyEditor.audition){synth.executionPreviews.push({wk.keyEditor.draft.part,wk.keyEditor.draft.recipe});wk.keyEditor.audition=false;}dirty=true;break;
+                }
+                if(e.button.button==3&&wk.pointPad.plotArea(wk.pointPad.open).contains(x,y)){{auto stroke=wk.strikes.hit(wk.bell,false);if(wk.strikes.targets[stroke.action/5].local)synth.executionPreviews.push({stroke.action/5,wk.auditionRecipe(stroke)});else synth.auditions.push(stroke);}dirty=true;break;}
                 if(wk.stageControl(pose,x,y)){
                     if(ui::strikePanel.contains(x,y))threeD=true;
                     dirty=true;break;
                 }
                 if(!wk.picking&&ui::strikeButton.contains(x,y)){
                     threeD=true;
-                    synth.auditions.push(wk.strikes.hit(wk.bell,e.button.button==3));
+                    {auto stroke=wk.strikes.hit(wk.bell,e.button.button==3);if(wk.strikes.targets[stroke.action/5].local)synth.executionPreviews.push({stroke.action/5,wk.auditionRecipe(stroke)});else synth.auditions.push(stroke);}
                     active=-1;dirty=true;break;
                 }
-                if(wk.click(x,y,threeD,write,e.button.button==3)){active=-1;dirty=true;}
+                if(wk.click(x,y,threeD,write,e.button.button==3)){
+                    if(wk.pointPad.audition){wk.pointPad.audition=false;auto stroke=wk.strikes.hit(wk.bell,false);if(wk.strikes.targets[stroke.action/5].local)synth.executionPreviews.push({stroke.action/5,wk.auditionRecipe(stroke)});else synth.auditions.push(stroke);}
+                    active=-1;dirty=true;
+                }
                 else if(ui::vibration.contains(x,y)){pose.vibrate=!pose.vibrate;pose.vibration=0;dirty=true;}
                 else if(ui::model.contains(x,y)){threeD=!threeD;dirty=true;drag=false;}
                 else if(!threeD&&ui::stage.contains(x,y)){
@@ -259,7 +280,7 @@ int main(int argc,char** argv){
                     auto hit=wk.pick(pose,e.button.x,e.button.y);
                     if(hit.point.face){
                         auto stroke=wk.tap(hit,e.button.button==3);
-                        synth.auditions.push(stroke);active=-1;dirty=true;
+                        if(wk.strikes.targets[stroke.action/5].local)synth.executionPreviews.push({stroke.action/5,wk.auditionRecipe(stroke)});else synth.auditions.push(stroke);active=-1;dirty=true;
                     }
                 }
                 drag=false;knob=-1;wk.micDrag=-1;break;}
@@ -290,6 +311,7 @@ int main(int argc,char** argv){
             case SDL_MOUSEWHEEL:{
                 int x,y;SDL_GetMouseState(&x,&y);
                 x=canvas.localX(x);y=canvas.localY(y);
+                if(wk.keyEditor.scroll(x,y,e.wheel.y,SDL_GetModState()&KMOD_CTRL,SDL_GetModState()&KMOD_SHIFT,wk.book())){dirty=true;break;}
                 if(wk.scrollPiano(x,y,e.wheel.x?e.wheel.x:e.wheel.y)){dirty=true;break;}
                 if(!threeD||wk.picking||!ui::stage.contains(x,y))break;
                 wk.pointer={};pose.zoom=std::clamp(pose.zoom+.07f*e.wheel.y,.55f,1.65f);dirty=true;break;}

@@ -19,30 +19,45 @@ int main(){
     {
         Workshop editor;
         Pose camera;
-        auto write=[&](int i,float v){editor.a[i]=v;};
-        editor.rack=false;
-        editor.keyEditor.choose(60,0);
-        auto book=editor.book();
-        editor.keyEditor.assign(book,{0,4},write);
-        camera.yaw=.8f;camera.pitch=-.16f;camera.zoom=1.37f;
+        auto write=[&](int i,float v){if(i>=execution::first)editor.executionData.set(i,v);else editor.a[i]=v;};
+        editor.rack=false;editor.keyEditor.choose(60,0);auto book=editor.book();
         display.paint({1120,800},editor,camera,-1,true);
-        auto& guide=editor.keyEditor.guide;
-        assert(guide.visible&&guide.part==0);
-        int x=guide.anchorX,y=guide.anchorY;
-        assert(guide.at(x,y).face==1);
-        assert(editor.click(x,y,true,write));
-        auto hit=guide.at(x+3,y);
-        assert(hit.face==1);
-        assert(editor.keyEditor.move(x+3,y,book,write));
-        auto saved=book.read(book.route(60));
-        assert(saved[pm::play::Face]==1&&saved[pm::play::X]==int(std::lround(hit.x)));
-        assert(saved[pm::play::Y]==int(std::lround(hit.y)));
-        camera.pan.x+=18;
-        display.paint({1344,960},editor,camera,-1,true);
-        assert(guide.visible&&std::abs(guide.anchorX-x-3-18)<3);
+        auto& e=editor.keyEditor;assert(!e.previewPixels.empty());
+        auto velocity=execution::Editor::knob(execution::Velocity);assert(e.scroll(velocity.cx(),velocity.cy(),1,true,true,book));assert(e.draft.recipe[execution::VelocityVar]==1);e.draft.edit(execution::VelocityVar,0);
+        auto before=book.recipe(0);assert(e.down(150,350,false,editor.input,book,write));
+        assert(e.move(190,375,book,write));e.drag=-1;
+        assert(e.draft.recipe[execution::X]!=before[execution::X]);assert(book.recipe(0)[execution::X]==before[execution::X]);
+        assert(e.down(190,375,true,editor.input,book,write)&&e.audition);e.audition=false;
+        assert(e.down(e.done.cx(),e.done.cy(),false,editor.input,book,write)&&!e.open());
+        assert(book.edited(0)&&book.recipe(0)[execution::X]!=before[execution::X]);
+        e.choose(60,0);display.paint({1344,960},editor,camera,-1,true);assert(!e.previewPixels.empty());
+        const auto point=e.draft.recipe[execution::X];
+        {pm::ui::DialModifiers shift(true);e.down(150,350,false,editor.input,book,write);e.move(170,330,book,write);e.drag=-1;}
+        assert(e.draft.recipe[execution::X]==point&&e.draft.recipe[execution::XVar]>before[execution::XVar]);
+        const int anchorX=e.draft.recipe[execution::X];e.surfaceShape=true;
+        for(int face=0;face<3;face++)for(double y:{0.,.25,.75,1.})for(double x:{0.,.25,.5,1.}){
+            const double shown=execution::SurfaceMap::project(face,x,y,true);
+            assert(std::abs(execution::SurfaceMap::inverse(face,shown,y,true)-x)<1e-6);
+        }
+        display.paint({1120,800},editor,camera,-1,true);const auto revision=e.sceneRevision;const auto previous=e.cameraYaw;
+        e.down(e.viewport.cx(),e.viewport.cy(),false,editor.input,book,write,false,2);e.move(e.viewport.cx()+24,e.viewport.cy()+12,book,write);e.drag=-1;
+        display.paint({1120,800},editor,camera,-1,true);assert(e.cameraYaw!=previous&&e.sceneRevision>revision&&e.draft.recipe[execution::X]==anchorX);
+        auto savedRecipe=book.recipe(e.draft.profile);int hit=-1;for(int i=0;i<int(e.previewContacts.size());i++)if(e.previewContacts[i].face){hit=i;break;}assert(hit>=0);
+        e.audition=false;e.down(e.viewport.x+hit%e.viewport.w,e.viewport.y+hit/e.viewport.w,false,editor.input,book,write);assert(e.audition);assert(e.draft.recipe[execution::X]==e.previewContacts[hit].x&&e.draft.recipe[execution::Y]==e.previewContacts[hit].y);auto savedAfter=book.recipe(e.draft.profile);assert(std::equal(std::begin(savedAfter.v),std::end(savedAfter.v),std::begin(savedRecipe.v)));e.drag=-1;e.audition=false;
+        assert(!e.pickPreview(-1,0)&&!e.audition);
+        const auto zoom=e.cameraZoom;e.scroll(e.viewport.cx(),e.viewport.cy(),1,false,false,book);assert(e.cameraZoom>zoom);
+        e.down(e.viewport.x+hit%e.viewport.w,e.viewport.y+hit/e.viewport.w,true,editor.input,book,write);assert(e.audition);e.audition=false;
+        e.type(27,editor.input,book,write);assert(e.open());e.type(27,editor.input,book,write);assert(!e.open());
     }
     Workshop w;
     Pose p;
+    // Fresh/reset framing includes every capsule across the default rack at
+    // its physical distance; subsequent user camera changes remain explicit.
+    w.scene(p);Mesh fresh;fresh.build(p);bool capsule=false;
+    for(std::size_t i=0;i<fresh.triangles.size();++i)if(fresh.articulation(i)>=100){
+        capsule=true;assert(std::abs(fresh.triangles[i].x)<ui::stage.w*.5f-8);
+    }
+    assert(capsule);
     for(Canvas size:{Canvas{840,600},Canvas{1344,960},Canvas{1491,923}}){
         w.page=0;
         display.paint(size,w,p,-1,true);
@@ -66,7 +81,7 @@ int main(){
                 for(int v=knob.y;v<knob.y+knob.h;++v)amber|=color(u,v)==ui::amber;
             assert(amber);
             int px=size.x()+display.pixel(x),py=size.y()+display.pixel(y);
-            assert(w.at(size.localX(px),size.localY(py))==rows[j]);
+            assert(w.at(size.localX(px),size.localY(py))==w.playId(j));
         }
         for(int b=0;b<slots(w.a);b++){
             auto& hit=display.picks.data;
@@ -78,7 +93,7 @@ int main(){
     // Focus each area and round-trip a scaled screen pixel through the
     // same picker used by SDL, Cairo and the portable plug-in editor.
     for(auto button:{ui::frontView,ui::bendView,ui::sideView}){
-        auto f=button.x==ui::frontView.x?Areas::front:button.x==ui::bendView.x?Areas::bend:Areas::side;
+        auto f=button.y==ui::frontView.y?Areas::front:button.y==ui::bendView.y?Areas::bend:Areas::side;
         assert(w.stageControl(p,button.cx(),button.cy())&&!w.rack);
         auto knob=pm::ui::auditionDial().knob;
         assert(w.stageControl(p,knob.cx(),knob.cy()));

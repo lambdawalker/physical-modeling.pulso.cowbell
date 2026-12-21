@@ -1,4 +1,17 @@
-Foundry 3.7.0   /   Campana
+Foundry 4.0.0   /   Canonical execution
+=====================================
+The historical 3.x reference below is retained for old recordings and kits.
+Gesture, main Grip, Hand Bloom/Edge/Contact mode panels, forced second contact,
+Classic position and duplicate shared material controls have been retired.
+Use the execution editor (Ctrl-click a piano key) for position, physical motion
+and the grip envelope. Main-surface audition is a separate context.
+Current controls and migration limits: docs/canonical-execution.md and
+ docs/execution-profiles.md. Do not use the legacy CC26/105 recipes below as
+instructions for the new engine. CC1 live grip takeover remains supported.
+
+--- Historical 3.x reference ---
+
+Foundry 3.6.0   /   Campana
 
 Execution profiles
 Click the small rectangle above any key to choose its destination and

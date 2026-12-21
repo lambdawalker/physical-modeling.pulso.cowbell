@@ -10,14 +10,16 @@ struct StrikePanel {
     struct Target {
         Contact point{Areas::front,64,64};
         int velocity=112;
-        bool preview=false;
+        bool preview=false,local=false;
+        float spreadX=0,spreadY=0,rotation=0;int variationShape=0;
         int value(int field)const{return field==0?point.x:field==1?point.y:velocity;}
         void set(int field,float v){
+            if(field>=3){local=true;if(field==3)spreadX=std::clamp(v,0.f,100.f);else if(field==4)spreadY=std::clamp(v,0.f,100.f);else if(field==5)rotation=std::clamp(v,0.f,179.f);else if(field==6)variationShape=v!=0;else if(field==7)point.face=v<1?Areas::front:v<2?Areas::bend:Areas::side;preview=true;return;}
             int n=int(std::lround(std::clamp(v,field==2?1.f:0.f,127.f)));
             if(field==2)velocity=n;
             else{
                 (field==0?point.x:point.y)=static_cast<unsigned char>(n);
-                preview=true;
+                preview=local=true;
             }
         }
     } targets[maxSlots];
@@ -50,12 +52,8 @@ struct StrikePanel {
     }
     void paint(ui::Painter& g,int bell)const{
         using namespace ui;
-        const auto& t=targets[bell];
+        (void)bell;
         g.frame(strikePanel,surface,10);
-        g.button(frontView,"Front",t.point.face==Areas::front);
-        g.button(bendView,"Bend",t.point.face==Areas::bend);
-        g.button(sideView,"Side",t.point.face==Areas::side);
-        g.frame(strikeButton,raised,6,amber);
-        g.center(strikeButton,"Strike",amber);
+
     }
 };

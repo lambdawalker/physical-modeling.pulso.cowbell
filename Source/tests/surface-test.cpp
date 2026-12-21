@@ -95,45 +95,14 @@ static void automaticContact(){
         assert(lipOverlap(p,190,20,1,0)<lipOverlap(p,190,20,1,.72));
         assert(lipOverlap(p,190,12,1,0)<lipOverlap(p,190,32,1,0));
         assert(lipOverlap(p,240,20,1,0)<lipOverlap(p,140,20,1,0));
+        // Geometry is independent of every retired gesture mode.
+        std::vector<float> first;
         for(int mode=0;mode<=6;mode++){
-            e->activate();
-            render(*e,{cc(26,20*mode),cc(104,areaCC(wall)),cc(103,5),note()},32);
-            assert(v.point.face==wall&&v.edge.depth==1.);
-            assert(v.opening.active==hasBloom(mode));
-            render(*e,{cc(103,10),note()},32);
-            assert(v.edge.depth>0&&v.edge.depth<1);
-            for(int y:{64,121}){
-                render(*e,{cc(103,y),note()},32);
-                assert(v.edge.depth==0.&&v.edge.second==0.&&v.edge.slide==0.);
-            }
-            assert(e->a[gestureId(0)]==mode&&e->a[gestureId(0,edgeDepth)]==100);
-            render(*e,{cc(20,0),note()},32);
-            assert(!v.point.face&&bool(v.edge.depth)==(mode!=OriginalHit&&mode!=HandBloom));
+            e->activate();e->setParameterValue(gestureId(0),mode);
+            e->auditions.push({0,105,{wall,64,5}});auto audio=render(*e,{});
+            if(!mode)first=audio;else assert(first==audio);
         }
     }
-    e->setParameterValue(gestureId(0),OriginalHit);
-    e->setParameterValue(gestureId(0,stickZone),2);
-    e->setParameterValue(part(0,flexId),100);
-    e->setParameterValue(gestureId(0,pairSensitivity),100);
-    auto swipe=[&](int speed){
-        e->activate();
-        return render(*e,{note(),cc(103,0),cc(105,speed),cc(21,115)});
-    };
-    auto slow=swipe(0);
-    double slide=v.edge.slide;
-    auto fast=swipe(127);
-    assert(v.edge.slide>slide&&distance(slow,fast)>.0001&&v.edge.second>0.);
-    assert(e->a[gestureId(0,slideSpeed)]==100&&e->a[gestureId(1,slideSpeed)]==40);
-    assert(e->gestureChanges[0]&(1u<<slideSpeed));
-    render(*e,{cc(103,120),note()},64);
-    assert(!v.edge.depth&&!v.edge.second);
-    e->setParameterValue(gestureId(0,gestureCCs),0);
-    render(*e,{cc(105,0)},32);
-    assert(e->a[gestureId(0,slideSpeed)]==100);
-    e->setParameterValue(gestureId(0,gestureCCs),1);
-    e->setParameterValue(mapStart,(9+1)*128+105);
-    render(*e,{cc(105,0)},32);
-    assert(e->a[9]==0&&e->a[gestureId(0,slideSpeed)]==100);
 }
 
 static void routing(){
@@ -157,19 +126,19 @@ static void routing(){
     render(*e,{note(62,15),cc(104,0,15,3)},256);
     assert(e->voices[0].point==side&&e->voices[1].point==side);
     render(*e,{cc(121,0,9),note(60,9),note(65,0)},128);
-    assert(!e->voices[0].point.face&&!e->voices[1].point.face);
+    assert(e->voices[0].point.face==Areas::front&&e->voices[1].point.face==Areas::front);
     render(*e,{cc(103,0),cc(102,0),note()},128);
     assert((e->voices[0].point==Contact{Areas::front,0,0}));
-    render(*e,{note(),cc(20,45)},128);assert(!e->voices[0].point.face);
+    render(*e,{note(),cc(20,45)},128);assert(e->voices[0].point.face==Areas::front);
     e->activate();
     e->setParameterValue(mapStart,(1+9)*128+102);
     render(*e,{cc(102,127),note()});
-    assert(e->a[9]==55&&!e->voices[0].point.face);
+    assert(e->a[9]==55&&e->voices[0].point.face==Areas::front);
     e->setParameterValue(mapStart,0);
     e->setParameterValue(21,100);
     render(*e,{cc(103,71),cc(102,26),note(),cc(104,127,0,10)});
     assert(e->voices[0].point==face&&e->aim[0].face==Areas::side);
-    render(*e,{note(64)});assert(!e->voices[0].point.face);
+    render(*e,{note(64)});assert(e->voices[0].point==face&&e->voices[0].contacts.count==0); // Choke keeps the ringing source location.
     e->activate();
     for(auto p:e->aim)assert(!p.face);
     for(int i=0;i<32;i++)assert(e->auditions.push({i%2?5:0,100,i%2?side:face}));

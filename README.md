@@ -2,6 +2,8 @@
 
 **Download Foundry** · [Windows x64 (.exe)](https://lambdawalker.github.io/physical-modeling.pulso/download/Foundry/windows/) · [macOS universal (.dmg)](https://lambdawalker.github.io/physical-modeling.pulso/download/Foundry/macos/) · [Debian / Ubuntu amd64 (.deb)](https://lambdawalker.github.io/physical-modeling.pulso/download/Foundry/linux/)
 
+**[▶ Play Foundry in your browser](https://lambdawalker.github.io/physical-modeling.pulso.cowbell/play/)** · [Download desktop plug-ins](https://github.com/lambdawalker/physical-modeling.pulso.cowbell/releases/latest)
+
 Play a physically modeled salsa cowbell by choosing **where the stick lands, how hard it hits and when your hand damps the ring**. Front, Bend and Side are three playable areas on one vibrating shell. The classic five keys per bell are still available. Build a rack of up to 13 bells and arrange two-bar phrases.
 
 [Try the surface](#playing-by-position) · [Hear nine strikes](Demos/Surface-XY.wav) · [How a strike works](docs/strike-model.md)
@@ -41,29 +43,13 @@ With **Radiation** enabled, each capsule receives separate contributions from th
 
 ## Execution profiles
 
-Click the small rectangle above a key to edit it without playing it. Scroll to reach any MIDI note from 0 to 127. The color at the tip matches the destination in the instrument selector. Play the key itself to audition the result.
+Ctrl-click a piano key to edit its execution profile. On the HTML keyboard, hold a key on touchscreens or focus it and press Ctrl+Enter. Right-click a 2D surface to audition the current strike; inside the editor this plays the unsaved draft.
 
-**Edit on the 3D model.** With the key editor open, the amber point marks the saved offset before MIDI movement. The teal area shows the variation shape, radii and angle from **Position**. Click or drag on the assigned bell to move the point without playing a note. A new click can select another playable face. A drag stays on the face where it started. Middle-drag to orbit, Shift + middle-drag to pan and scroll to zoom. If the point is hidden, rotate the model to bring it into view. Use **Copy** first to edit just this key.
+The editor groups assignment, position, strike/contact and grip controls. Use the Edit/Create toggle beside the profile to update its shared settings or create a copy for this key. The layout toggle can create a separate keyboard layout; affected keys are listed before saving. Save applies the draft and Cancel discards it.
 
-![A custom execution projected onto the 3D instrument and its square position map](Screenshots/Execution.png)
+Position, mallet angle, velocity and grip are independent. Velocity source and Mallet contact point are stepped knobs. Tangential speed, travel direction and follow-through describe motion; mallet restitution determines incidental rebound. Release opens the starting grip after a delay, toward a remaining fraction, using the selected curve. The graph tracks the actual envelope and shows a labeled curve reference when that envelope is flat.
 
-**Studio** starts with the live controls. **Rock**, **Cha-cha**, **Salsa** and **Timba** each suggest a different fingering for C4–B4 (MIDI 60–71). They are editable maps. You supply the rhythm. Changing an assignment affects only the current layout.
-
-Select a bell, its gesture, grip and release. The position belongs to the front, bend or side. Try **Salsa** on C4 for the bend, D4 for the side and F4 for the mouth.
-
-- Select a destination or execution with the arrows to assign it, or click **Assign** to accept the displayed pair. **Silence** disables a key. **Default** restores that layout's original behavior for the key.
-- Slots 01–08 start with factory executions. Edits affect every key using that execution, even in another layout. **Copy** assigns a free slot from 09–16 to the selected key for independent editing. **Rename** accepts up to 12 printable ASCII characters. Press Enter to save. Click **Reset** twice to restore the shared execution.
-- On **Position**, drag the point or set each coordinate from 0 to 127. Choose an ellipse or rectangle, adjust the two radii independently and rotate the area. Zero fixes an axis before rotation. Both radii at zero disable position variation. Each note adds the channel's signed movement to the offset, then samples within both the area and the playable bounds.
-
-### MIDI input for assigned keys
-
-| Mode | X | Y |
-| --- | --- | --- |
-| Switches (default) | CC102, negative if CC112 ≥ 64 | CC103, negative if CC113 ≥ 64 |
-| Bipolar | CC102 − 64 | CC103 − 64 |
-| Separate | CC102 − CC112 | CC103 − CC113 |
-
-Select the mode on **MIDI input**. It applies to every layout in the instance. CC121 resets movement on that channel. The host saves the maps and profiles with the project. Standalone keeps the mappings with the kit.
+See the [execution profile guide](docs/execution-profiles.md) for controls, shortcuts, storage and compatibility. All profiles use the [canonical execution model](docs/canonical-execution.md); review its migration notes before replacing old kits.
 
 ## Editing controls
 
@@ -73,21 +59,21 @@ Drag a knob up or down. Click its number once to type in the displayed unit. Pre
 
 Drag the amber center up or down to change a value. Drag the teal outer ring to change its variation, or click either number to type. At 0% the ring is off. A depth of 25% on a 0–100 control allows 60 to range from 35 to 85. The engine picks a new value for each strike or movement and leaves the knob at its base setting.
 
-The panel left of the piano contains Gesture, X, Y and Grip. Choose a face and press Strike to play the target. Set audition velocity and decay on Play. Edit sequenced velocity and timing on Steps.
+The panel left of the piano is the separate Audition surface, with X/Y and variation. Choose a face and press Strike to play the target. Set audition velocity and decay on Play. Edit sequenced velocity and timing on Steps.
 
 ### Surface point
 
-Drag the amber point beside the piano. Click X or Y to type a coordinate. The arrow opens a larger view with separate sliders for X and Y variation. Click either teal percentage to type it or its badge to assign a controller. Right-click the pad to center it. Right-click a slider to reset that axis.
+Drag the amber point beside the piano. Click X or Y to type a coordinate. The arrow opens a larger view with separate sliders for X and Y variation. Click either teal percentage to type it or its badge to assign a controller. Right-click the pad to audition it. Right-click a slider to reset that axis.
 
 Choose the ellipse for a rounded area or the rectangle for independent X and Y movement. The teal area stays within the current surface. Set one slider to zero to move along a line, or both to zero to repeat the same target. Press Strike to hear the point. MIDI notes use the incoming coordinates for their channel.
 
 ## Install
 
-Starting with **3.7.0**, each release has its own VST3 ID and filename. After a rescan, select **Foundry 3.7.0** or **Foundry Multi 3.7.0** in your DAW. Keep the previous pair during setup so projects can reopen the plug-ins they used. Choose removal only if you no longer need that pair. Older releases share the original IDs, so keep one unversioned pair for those projects. The standalone app updates in place.
+Starting with **4.0.0**, each release has its own VST3 ID and filename. After a rescan, select **Foundry 4.0.0** or **Foundry Multi 4.0.0** in your DAW. Keep the previous pair during setup so projects can reopen the plug-ins they used. Choose removal only if you no longer need that pair. Older releases share the original IDs, so keep one unversioned pair for those projects. The standalone app updates in place.
 
 See [all Foundry releases](https://github.com/lambdawalker/physical-modeling.pulso.cowbell/releases) for older versions and portable packages. The release includes `SHA256SUMS` for package verification.
 
-The installer asks where to put **Foundry-3.7.0.vst3** and **FoundryMulti-3.7.0.vst3**. Choose the folder your DAW scans, then rescan after installation. The standalone application has a separate location.
+The installer asks where to put **Foundry-4.0.0.vst3** and **FoundryMulti-4.0.0.vst3**. Choose the folder your DAW scans, then rescan after installation. The standalone application has a separate location.
 
 | Platform | Installer | Default VST3 folder |
 | --- | --- | --- |
@@ -98,7 +84,7 @@ The installer asks where to put **Foundry-3.7.0.vst3** and **FoundryMulti-3.7.0.
 Get an installer from Releases. For a newer untagged build, sign in to GitHub and download `foundry-packages` or `foundry-macos-installer` from the successful build run. Extract the artifact ZIP before opening the installer.
 
 - **Windows** — Click Browse to choose a writable directory. Silent setup accepts `/S /VST3DIR="D:\Audio\VST3"`. Remove Foundry through Installed apps.
-- **Linux** — Run `sudo apt install ./Foundry-3.7.0-Linux-amd64.deb` from the download folder. Enter an absolute path when prompted. Package managers that suppress prompts use the default on first install. Run `sudo dpkg-reconfigure foundry-cowbell` to choose again. The package manages links in the selected folder. For a per-user installation, extract the Linux VST3 ZIP to `~/.vst3`.
+- **Linux** — Run `sudo apt install ./Foundry-4.0.0-Linux-amd64.deb` from the download folder. Enter an absolute path when prompted. Package managers that suppress prompts use the default on first install. Run `sudo dpkg-reconfigure foundry-cowbell` to choose again. The package manages links in the selected folder. For a per-user installation, extract the Linux VST3 ZIP to `~/.vst3`.
 - **macOS** — Open the disk image and run **Install Foundry**. Click **Choose Folder** to change the destination. The standalone app goes in `~/Applications`. To uninstall, remove Foundry.app and the two Foundry VST3 bundles.
 
 Windows Setup is unsigned. The Mac installer and bundles are ad hoc signed and unnotarized. Linux VST3 uses SSE4.2. The portable standalone archives need no plug-ins.
@@ -113,13 +99,9 @@ To try [XY strikes](#playing-by-position), choose **Front**, **Bend** or **Side*
 
 The shared Pulso keyboard shows six phrase keys followed by five keys per bell. Drag the keys or scroll bar to move across a large rack. Selecting a numbered bell brings its keys into view.
 
-For a lip hit, choose **Front**, **Bend** or **Side** and click close to the open end. Move up the wall and listen as the edge sound fades. **Edge** adjusts the stick angle and sliding speed. **Contact** adjusts flex, friction and sensitivity to a second impact.
+For a lip hit, choose **Front**, **Bend** or **Side** and aim near the open end. Edge overlap follows geometry, mallet diameter and angle. In a key's execution editor, tangential speed and friction produce glancing motion; restitution plus follow-through can produce another physical contact.
 
-To hear the hand release, select Bell 1, open **Hand Bloom** and switch it on. Set Grip to 90% and press **R**. The fingers let go over 100 ms, leaving the remaining vibration to ring. Switch it off and compare. **T** always chokes Bell 1.
-
-For keyboard strokes and classic MIDI, **Contact → Classic gesture** still offers all seven CC26 choices. Try **Q** with Direct edge, Glancing edge and Double contact. The original parameter IDs and kit values are unchanged.
-
-[Listen to the eight strikes](Demos/Hand-Bloom.wav) individually, then together at 0:08. [Drag the one-bar MIDI example](Demos/Hand-Bloom.mid) into a track with Foundry 3.4.0 or later. Use Bell 1 with the default controller map and keep the CC events. The example changes grip and gesture on each eighth note. It resets both to zero at the bar line.
+For hand bloom, set Starting grip to 90%, enable Release, and set Grip release time to 100 ms with 0% remaining. It is a grip-envelope configuration rather than a Gesture mode. The old Hand Bloom audio/MIDI demonstrations describe the 3.x engine and are retained as historical comparisons.
 
 ### Compare the sounds
 
@@ -150,7 +132,7 @@ scripts/build.sh
 packaging/linux-windows.sh
 ```
 
-The build checks controller routing, strikes, kits and knob ranges. It also compares stereo renders for 93 controls and measures alternating strikes on all 35 profiles. The reference tests check the main mouth and body frequencies, block size independence and imported model priority. Run `scripts/test.sh` again after changing DSP code. Run `make -C Source render-test` in a graphical session to exercise the shared renderer. To build the Mac installer, copy the generated universal ZIP in `dist/` and `Source/standalone/{font,mesh}.inc` to the same paths in a macOS checkout with submodules. Run `packaging/macos.sh` with Xcode installed. This builds universal VST3s and the installer. Windows and macOS plug-in editors share the standalone software renderer and display it through OpenGL. The Linux editor uses Cairo and bgfx.
+The build checks controller routing, strikes, kits and knob ranges. It also compares stereo renders for 60 retained controls and measures alternating strikes on all 35 profiles. The reference tests check calibrated mouth pitches and physical body responses, block size independence and imported model priority. Run `scripts/test.sh` again after changing DSP code. Run `make -C Source render-test` in a graphical session to exercise the shared renderer. To build the Mac installer, copy the generated universal ZIP in `dist/` and `Source/standalone/{font,mesh}.inc` to the same paths in a macOS checkout with submodules. Run `packaging/macos.sh` with Xcode installed. This builds universal VST3s and the installer. Windows and macOS plug-in editors share the standalone software renderer and display it through OpenGL. The Linux editor uses Cairo and bgfx.
 
 ## Native Linux development
 
@@ -173,7 +155,7 @@ A note selects a bell and an open or muted stroke. With XY active, you place the
 
 ### Try it with the mouse
 
-Choose **Front**, **Bend** or **Side** beside the keyboard to face the selected bell. Drag **X**, **Y** and **Grip** up or down, or click a number and type it. The teal ring previews your aim. Click **Strike** for an open hit or right-click it for a muted one. Try X 64, Y 5 and velocity 105, then raise Y to 95 and compare.
+Choose **Front**, **Bend** or **Side** beside the keyboard to face the selected bell. Edit **X** and **Y**, or click a number and type it. The teal ring previews your aim. Click **Strike** for an open hit or right-click it for a muted one. Try X 64, Y 5 and velocity 105, then raise Y to 95 and compare.
 
 You can also click the shell directly. The area under the crosshair turns teal. The amber ring marks the last XY hit and the knobs remember the point for a repeat. Each bell has its own audition settings for this editor session. These controls leave incoming MIDI, host automation and saved kits alone. **Classic position** and its variation apply to keyboard and classic MIDI strokes.
 
@@ -199,7 +181,7 @@ Live MIDI takes write CC104 values 0, 64 and 127 for Front, Bend and Side. If yo
 
 Any of the three XY controllers enables positional playing. Missing coordinates start at 64 and the default face is front. The next note on the **same MIDI channel** captures the current point. Each of the 16 channels keeps its own position until you change it or reset it. MIDI Learn takes precedence. Mouse strikes do not change MIDI aim.
 
-In XY, the stick automatically catches the rolled lip when it is close enough. Stick diameter, tilt, edge radius and shell length determine how far up the wall this happens. **Edge proximity** scales the effect. Set it to zero to disable lip contact. A glancing or second contact can occur only within reach of the lip. CC26 can still enable hand release in XY with Hand Bloom or Edge + Bloom.
+In XY, the stick automatically catches the rolled lip when it is close enough. Stick diameter, tilt, edge radius and shell length determine how far up the wall this happens. The overlap is derived from those dimensions. Glancing and repeat contacts use motion, friction and restitution rather than CC26 gesture modes.
 
 Use the bell number as the MIDI channel for CC1 (grip), CC21 (angle) and CC105 (tangential velocity). These controls belong to the bell. XY coordinates belong to the incoming note channel. For example, send CC105 on channel 1 to adjust Bell 1 even when you play its notes on channel 10.
 
@@ -249,15 +231,15 @@ The [shared engine guide](https://github.com/lambdawalker/physical-modeling.puls
 
 ## Modeling and capture
 
-Open **Model + I/O** beside **Mic + FX** in Foundry 3.6.0. Start with the factory map. To compare one control, keep velocity fixed and turn off Player humanization and variation.
+Open **Model + I/O** beside **Mic + FX**. Foundry 4.0 retires the shared material/contact overlays; use the Mallet, Shell and execution-profile panels for those properties. Start with the factory map. To compare one control, keep velocity fixed and turn off Player humanization and variation.
 
 - **Follow the bend.** Choose Front, Bend or Side. Keep X centered and move from Y 8 to 95. Listen for the rolled lip giving way to the wall.
 - **Isolate one bell.** Under Bodies, turn Sympathetic off to remove both sympathy and stand transfer. Listen again with two mounted bells and coupling enabled.
 - **Rest a hand.** Select Part 1 on the damper pad. While a bell rings, increase Pressure and move the point. Return Pressure to zero before comparing two attacks.
 
-**Sympathy** starts at 16% on a new rack. Set it to zero to remove sympathy. Switching off **Sympathetic** also bypasses stand transfer. For a steady attack, check the original Alternation and Fatigue controls as well as the Player tab.
+**Sympathy** starts at 16% on a new rack. Set it to zero to remove sympathy. Switching off **Sympathetic** also bypasses stand transfer. For a steady attack, use the unified Player controls and disable their humanization when comparing physical settings.
 
-**Inspect** shows the spectrum and a slow-motion illustration of a mode. Switch on **Pickup 3D** under Outputs to see how each microphone faces the source. For a measured room, choose **Import WAV** in the plug-in or drop a WAV on the standalone window. Enable **Custom IR** and raise **IR level**.
+**Inspect** shows the spectrum and a slow-motion illustration of a mode. The stage shows each microphone’s physical orientation. For a measured room, choose **Import WAV** in the plug-in or drop a WAV on the standalone window. Select **Imported room** (the Custom IR setting) and raise **Room level**.
 
 ### Foundry Multi routing
 
@@ -271,4 +253,78 @@ Open **Outputs**, leave **Independent outs** on and click the route name. Each n
 
 Select **Live stage** on the current strip to activate B. If the host shows fewer than 27 pairs, rescan Multi and enable the additional returns. To restore the older split layout, select **By instrument**.
 
-[Strike model](docs/strike-model.md) · [Controls and IR formats](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/main/docs/Modeling.md) · [Compare takes in Escenario](https://github.com/lambdawalker/physical-modeling.pulso/blob/main/docs/escenario.md#compare-and-listen)
+[Strike model](docs/strike-model.md) · [Controls and IR formats](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/05491f8fd4a4bfc9c25fca499568898ae7ef1867/docs/Modeling.md) · [Compare takes in Escenario](https://github.com/lambdawalker/physical-modeling.pulso/blob/main/docs/escenario.md#compare-and-listen)
+
+## CLAP and browser builds
+
+The shared build produces stereo and Multi CLAP alongside VST3 (`make -C Source clap-versioned` and `make -C Source MULTI=1 clap-versioned`). Installers include CLAP in the platform standard location; separate CLAP ZIPs are also produced.
+
+For the browser build, activate Emscripten 4.0.22 and run `scripts/web.sh --sdk /path/to/webaudiomodules-sdk`. Serve `dist/web/Foundry` over HTTPS or localhost, then open `index.html`. Compatible WAM 2 hosts load `index.js`. Choose Native UI for the full portable editor, or HTML + WebGL (preview) for responsive concentric HTML knobs (amber value / teal variation) and GPU-rendered Art models. Both views use the same AudioWorklet and retain sound settings when switching. Direct links accept `?view=native` and `?view=html`. Hardware MIDI, WAV import and shared JSON presets are available; pattern editing and browser-local kits remain in Native UI. The earlier plain HTML editor remains at `wam.html`; WAM hosts still use its accessible controls. See [web build details](https://github.com/lambdawalker/physical-modeling.pulso.common/blob/05491f8fd4a4bfc9c25fca499568898ae7ef1867/docs/Web.md).
+
+After the Pages workflow deploys this revision, [play Foundry in your browser](https://lambdawalker.github.io/physical-modeling.pulso.cowbell/play/).
+
+The HTML editor follows the native concentric-knob and piano design, with separate CC assignments and a visible Web MIDI input selector. Hover the piano or 3D scene to use computer-keyboard shortcuts. In both the VST and web editors, hold Shift when starting a drag on the inner knob to adjust its outer variation ring.
+
+### Responsive Foundry HTML layout
+
+The HTML editor uses a compact amber/teal layout inspired by the portrait,
+landscape and collapsed-stage sketches. Select a bell from the slot strip,
+change its actual native profile, or add/remove bells with the count buttons.
+Play, Shell, Mallet, Player, Mix and Groove show the selected bell's native
+control groups. More includes mount, condition, microphone, room,
+model and effects controls. All controls in the selected group remain mounted
+in one scrollable panel, with no pages. Type while hovering the controls or the
+category tabs to search names and categories across all bells (for example,
+`FX` or `Shell damping`). Escape and the × beside the input clear the search.
+Focused text fields and MIDI/computer-keyboard performance keep their normal input.
+Over a knob, Ctrl + wheel adjusts its value and Ctrl + Shift + wheel adjusts
+its outer variation ring, without zooming the page.
+
+The controls reuse the sketches' 56 px concentric geometry, 28 px hub, separate
+amber/teal triangular pointers, compact CC strip and inline editable values.
+The original Alata, Instrument Sans and Spline Sans Mono fonts, Material Symbols,
+and inline SVG icons are bundled locally; no runtime font/CDN request is needed.
+Font licenses are in `web/font-licenses/` and included in the font stylesheet.
+Real engine parameters retain their names and ranges.
+
+In landscape, drag the separators to adjust stage width and workspace height;
+focused separators also accept arrow keys and Home/End. Portrait stacks the
+stage and controls, with the gesture/position/grip dock next to the stage on
+tablets and phones, moving beneath it only on the narrowest screens. Collapse 3D to give the controls more space;
+portrait also folds the performance dock. The piano remains playable, and
+expanding restores the current camera. The WebGL canvas covers the stage,
+cropping to fit while preserving its aspect ratio and native hit coordinates. Layout preferences stay in local browser
+storage, along with camera orbit, pan, zoom and rack/focused view. Entering
+portrait temporarily focuses the selected bell; returning to landscape restores
+the previous camera exactly, even after reloading while in portrait. Collapsed
+and offscreen scenes pause rendering without restarting audio.
+
+The performance dock uses the native gesture and grip parameters, independent
+CC assignments, X/Y variation shape and local audition targets. Drag the point,
+type X/Y coordinates, or use arrow keys (Shift moves faster). Hold Shift when
+starting a map drag to change X variation horizontally (right increases) and
+Y variation vertically (up increases), without moving the strike point. Each
+axis is clamped to 0–100%; releasing Shift during the drag keeps that mode
+until the pointer is released. Choose Front,
+Bend or Side and press the mallet icon to audition. The circle/rectangle buttons
+select the native variation shape; the diagonal arrow opens variation settings.
+Close those settings with ×, Escape, or a click outside the popup.
+Stage icons control vibration and resonance previews, focus and reset. Keyboard settings control audition
+velocity. The small buttons above each piano key open its native execution
+configuration: keyboard layout, destination bell, profile, gesture/surface,
+position/variation, pressure/release and MIDI position mode. Copy to a free user
+profile before changing a shared execution independently; rename, silence,
+default mapping and confirmed profile reset are also available. These edits use
+the same engine parameters and shared presets as the VST.
+Position and velocity audition settings are editor-local, as in the
+native UI. Preset Save/Load is available under Library; native kit browsing and
+pattern editing remain in Native UI. This layout update is HTML-first; it does
+not change the VST's layout or the sound engine.
+
+After building, run the shared browser checks and
+`node web/test-layout.cjs dist/web/Foundry` with Playwright installed. The layout
+check exercises phone/tablet portrait, phone/desktop landscape, collapsed and
+expanded stages, selection, profiles, X/Y audition, keyboard resizing, preserved
+audio state and paused WebGL drawing. It also runs `web/test-ergonomics.cjs` for
+search, wheel controls, popup dismissal, real execution edits, camera reloads
+and portrait-to-landscape restoration.

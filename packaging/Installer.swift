@@ -4,10 +4,11 @@ import AppKit
 let fm = FileManager.default
 let home = fm.homeDirectoryForCurrentUser
 let apps = home.appendingPathComponent("Applications")
+let clap = home.appendingPathComponent("Library/Audio/Plug-Ins/CLAP")
 let standard = home.appendingPathComponent("Library/Audio/Plug-Ins/VST3")
 let payload = Bundle.main.resourceURL!.appendingPathComponent("Payload")
 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as! String
-let names = ["Foundry-\(version).vst3", "FoundryMulti-\(version).vst3", "Foundry.app"]
+let names = ["Foundry-\(version).vst3", "FoundryMulti-\(version).vst3", "Foundry-\(version).clap", "FoundryMulti-\(version).clap", "Foundry.app"]
 var removePrevious = CommandLine.arguments.contains("--remove-previous")
 
 func olderBundles(_ folder: URL) -> [URL] {
@@ -15,7 +16,7 @@ func olderBundles(_ folder: URL) -> [URL] {
     guard let old = Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
           old.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
           old.compare(version, options: .numeric) == .orderedAscending else { return [] }
-    let suffix = old.compare("3.7.0", options: .numeric) == .orderedAscending ? "" : "-" + old
+    let suffix = old.compare("4.0.0", options: .numeric) == .orderedAscending ? "" : "-" + old
     return ["Foundry", "FoundryMulti"].compactMap { base in
         let name = base + suffix
         let file = folder.appendingPathComponent(name + ".vst3")
@@ -28,7 +29,7 @@ func olderBundles(_ folder: URL) -> [URL] {
 
 func install(_ folder: URL) throws {
     let obsolete = removePrevious ? olderBundles(folder) : []
-    let paths = names.map { ($0, ($0 == "Foundry.app" ? apps : folder).appendingPathComponent($0)) }
+    let paths = names.map { ($0, ($0 == "Foundry.app" ? apps : ($0.hasSuffix(".clap") ? clap : folder)).appendingPathComponent($0)) }
     for (name, dest) in paths {
         let source = payload.appendingPathComponent(name)
         guard let id = Bundle(url: source)?.bundleIdentifier,
@@ -65,7 +66,7 @@ while true {
     let prompt = NSAlert()
     prompt.messageText = "Where should Foundry install the VST3 plug-ins?"
     prompt.informativeText = "Choose a folder your DAW scans for Foundry and Foundry Multi.\n\n" +
-        folder.path + "\n\nThe standalone app goes in ~/Applications."
+        folder.path + "\n\nCLAP plug-ins go in ~/Library/Audio/Plug-Ins/CLAP. The standalone app goes in ~/Applications."
     let cleanup = NSButton(checkboxWithTitle: "Move the previous VST3 pair to Trash (older projects may need it)", target: nil, action: nil)
     cleanup.state = removePrevious ? .on : .off
     cleanup.sizeToFit()

@@ -8,7 +8,11 @@
 #include <algorithm>
 constexpr double pi = 3.141592653589793;
 #include "Controls.hpp"
+#include "ExecutionProfile.hpp"
+#include "Canonical.hpp"
 #include "Surface.hpp"
+#include "vendor/pulso/common/include/pm/dsp/cross_pickup.hpp"
+#include "vendor/pulso/common/include/pm/engines/strike/contact.hpp"
 #include "Barrio.hpp"
 #include "Classic.hpp"
 // Spatial order for grip and tangential force along each shell face.
@@ -16,12 +20,16 @@ constexpr int modeOrder[]={1,2,2,3,4,3,5,4,6,5,7,6,8,9,10,11};
 #include "vendor/pulso/common/include/pm/dsp/resonators.hpp"
 using pm::dsp::Resonator;
 using pm::dsp::ContactBand;
-#include "vendor/pulso/common/include/pm/dsp/rack_gestures.inc"
 struct Voice {
-    Opening opening;
-    LipContact edge;
+    foundry::execution::GripEnvelope opening;
+    const foundry::execution::Recipe* execution=nullptr;
+    pm::engines::strike::ContactSequence contacts;
+    unsigned nextContact=0,contactAge=0;
+    double contactSpan=2,contactScale=0,contactAngle=0,contactHardness=0,contactFriction=0,hitGain=1;
+    double contactWidth=100,contactLength=100;
+    double handX=50,handY=50,handAreaValue=50;
     float* gesture=nullptr;
-    double sensitivity[16]{},muteLoss[16]{};
+    double sensitivity[16]{};
     void moveGrip(double value){
         opening.takeover(std::clamp(.01*value+gripOffset,0.,1.));
     }
@@ -41,12 +49,11 @@ struct Voice {
     unsigned response=0,ring=0;
     int profile=0,previous=-1;
     unsigned hitCode=0;
-    foundry::Contact point;
+    foundry::Contact point,lastContact;
     Resonator bank[16];
     double impacts[512][16]={};
     unsigned cursor=0;
     double coupling[16]={}, damping[16]={};
-    double choke=1;
     // Each instance has a reproducible gesture sequence, independent of block size.
     uint32_t seed=0x7a5193du;
     double drift=0;
@@ -62,9 +69,8 @@ struct Voice {
     bool nativeBarrio()const{return bells[profile].barrio&&!(p[36]&&measurement[1]>0);}
     void damp(int note,double rate){
         lastNote=note;
-        bool held=note==57 || note==59;
         double mountLoss=mountFor(profile,ext)==0?(ext[tensionId]-45)*.024+(ext[padId]-35)*.014:
-            mountFor(profile,ext)==1?1.5+32*std::exp(-double(age)/(rate*.001*ext[releaseId])):-.65;
+            mountFor(profile,ext)==1?1.5:-.65;
         // The fitted losses already include most of the player's hand damping.
         auto fit=reference();
         if((nativeBarrio()||(fit&&bells[profile].handheld))&&mountFor(profile,ext)==1)mountLoss*=.16;
@@ -74,21 +80,13 @@ struct Voice {
         const double fast=fit&&age<rate*tau*7?
             std::exp(-double(age)/(rate*tau))*(-std::expm1(-128/(rate*tau)))*rate/128:0.;
         mountLoss+=ext[dentId]*.004*1;
-        const double grip=std::clamp(p[8]*.01+gripOffset+hand,0.,1.);
         for(unsigned i=0;i<16;i++){
-            // A wrapping hand absorbs more of the broad-face vibration.
-            const double loss=(fit?38.:nativeBarrio()&&i<5?54.:i==0?46.:i<3?29.:15.)*grip*grip*(1+.85*std::sin((p[30]-50)*.03*modeOrder[i]));
-            const double touch=held ? 6.907755/(bells[profile].mute*(i==0?.058:.14)) : 0.;
-            if(opening.active){
-                const double area=gesture[handArea]*.01;
-                sensitivity[i]=(24.+28.*area)*(1.+.75*std::sin((p[30]-50)*.03*modeOrder[i]+.2*i));
-                muteLoss[i]=(.22+.24*area)*6.907755/(bells[profile].mute*(i==0?.058:.14));
-                damping[i]=std::exp(-std::max(0.,mountLoss+(fit?fast*fit->modes[i].early:0.))/rate);
-                continue;
-            }
-            damping[i]=note==60?choke:std::exp(-std::max(0.,loss+touch+mountLoss+(fit?fast*fit->modes[i].early:0.))/rate);
+            const double area=handAreaValue*.01;
+            sensitivity[i]=(24.+28.*area)*(1.+.75*std::sin((handY-50)*.03*modeOrder[i]+(handX-50)*.02*(i%3+1)));
+            damping[i]=std::exp(-std::max(0.,mountLoss+(fit?fast*fit->modes[i].early:0.))/rate);
         }
     }
+
     // Approximate signed bending shapes on a tapered wall. Existing profiles
     // supply the two measured/designed endpoints, not a sampled XY grid.
     // A narrower side drives the two polarizations differently. Evaluate only
@@ -128,28 +126,6 @@ struct Voice {
             }else coupling[i]=wall(x,point.face==foundry::Areas::side);
         }
     }
-    void excite(int note,double position,double angle){
-        const bool body=note==57||note==58;
-        for(unsigned i=0;i<16;i++){
-            double phase=modeOrder[i]*(body?.62+.45*position:position);
-            double normal=body?(i==0?.055:i<3?.25:.95*bells[profile].bodyGain)*std::cos(phase)
-                              :.18+.82*std::cos(phase);
-            if(auto fit=reference()){
-                const auto& m=fit->modes[i];
-                // Move across modal nodes faster for shorter wavelengths.
-                double offset=position-.27*.4*pi;
-                double phi=offset*(.9+std::sqrt(m.hz/700.));
-                normal=(body?m.body:m.mouth)*(std::cos(phi)+(i%2?.35:-.35)*std::sin(phi));
-            }else if(nativeBarrio()){
-                auto& m=barrioModes[i];
-                double offset=position-.27*.4*pi;
-                double phi=offset*(1.+.26*modeOrder[i]);
-                normal=(body?1.77*m.body:1.85*m.mouth)*(std::cos(phi)+.32*std::sin(phi*(i%2?1:-1)));
-            }
-            // An angled blow drives a smaller normal impulse and more lateral motion.
-            coupling[i]=normal*std::cos(angle)+((reference()||nativeBarrio())?.45*normal:.30)*std::sin(angle)*std::sin(phase);
-        }
-    }
     bool spatialMic=false;
     double pickup(int order)const{
         if(spatialMic)return 1;
@@ -158,8 +134,8 @@ struct Voice {
     double prevGrip=-1;
     double prevHz=0,prevDecay=0,prevRate=0,gain=0;
     void configure(double rate) {
-        if(prevGrip==p[8] && previous==profile && prevHz==p[0] && prevDecay==p[1] && prevRate==rate) return;
-        previous=profile;prevGrip=p[8];
+        if(previous==profile && prevHz==p[0] && prevDecay==p[1] && prevRate==rate) return;
+        previous=profile;
         const auto& shell=bells[profile];auto mat=materials[materialOf(p)];
         // Approximate sheet mass from the shell perimeter. Keep measured
         // amplitude ratios independent of the factory profile.
@@ -170,7 +146,6 @@ struct Voice {
             std::sqrt(stock/(shellSize(p).stock()*mat.density));
         const double hz=displayed(0,p[0],profile)*tuneScale,seconds=displayed(1,p[1],profile)*timeScale;
         prevHz=p[0]; prevDecay=p[1]; prevRate=rate;
-        choke=std::exp(-6.907755/(rate*.018));
         for(unsigned i=0;i<16;++i) {
 
             auto& r=bank[i];
@@ -204,173 +179,79 @@ struct Voice {
         }
         damp(lastNote,rate);
     }
-    void prepareContact(double position,double angle,double velocity){
-        if(!point.face){
-            edge.prepare(gesture,ext,position,angle,velocity);
-            return;
+    // Every event deposits a fresh, bounded compression pulse at the position
+    // reached by the mallet. Rebounds never replay a copied audio impulse.
+    void deposit(const pm::engines::strike::ContactEvent& event,double rate){
+        const auto anchor=point;
+        const double x=point.x+127000*event.x/contactWidth;
+        const double y=point.y+127000*event.y/contactLength;
+        if(x<0||x>127||y<0||y>127){nextContact=contacts.count;return;}
+        point.x=static_cast<unsigned char>(std::lround(x));point.y=static_cast<unsigned char>(std::lround(y));
+        lastContact=point;
+        if(contactAge)hitCode=((hitCode^1024u)&~(127u<<11))|(unsigned(point.y)<<11);
+        exciteSurface(contactAngle);
+        const double overlap=foundry::lipOverlap(point,contactLength,p[20],gesture[lipRadius],contactAngle);
+        const double slide=std::tanh(event.tangentSpeed/(event.normalSpeed+.05));
+        const double strength=contactScale*event.normalSpeed*.5;
+        for(int j=0;j<16;j++){
+            // Edge coupling varies continuously with geometric overlap.
+            coupling[j]*=1+overlap*.65*j/15.;
+            coupling[j]*=1+energy*(nativeBarrio()&&j<5?0:j)*.065;
+            if(p[36]&&measurement[1]>0&&j<8){
+                double ref=.18+.82*std::cos(modeOrder[j]*.27*.4*pi);
+                coupling[j]*=(lastVelocity+(1-lastVelocity)*measurement[j*4+3])/std::max(.34,std::abs(ref));
+            }
         }
-        // CC26 and the stored kit still choose the classic stroke. For XY the
-        // point and tip geometry determine whether the lip is within reach.
-        // Work on a local copy so a hit never changes host automation.
-        double overlap=foundry::lipOverlap(point,shellSize(p).length,p[20],gesture[lipRadius],angle);
-        if(overlap<=0.)return; // strike() already cleared the previous contact
-        float contact[gestureFields];
-        std::copy_n(gesture,gestureFields,contact);
-        contact[gestureMode]=AutomaticEdge;
-        contact[edgeDepth]*=overlap;
-        // Proximity already includes distance. Use the lip endpoint of the
-        // shared contact model for slide, secondary contact and its delay.
-        edge.prepare(contact,ext,0.,angle,velocity);
+        double brightness=materials[materialOf(p)].brightness;
+        auto fit=reference();double blend=bodyWeight();
+        double noise=fit?fit->mouthNoise+(fit->bodyNoise-fit->mouthNoise)*blend:.22+.025*blend;
+        contactBand.start(rate,strength*pickup(12)*brightness*(noise+overlap*.1+slide*contactFriction*.2),contactHardness,point.y/127.);
+        pm::engines::strike::addPulse(impacts,cursor,coupling,contactSpan,strength,
+            contactFriction*slide,[](unsigned j){return j%2?1:-1;});
+        point=anchor;
     }
-    void strike(int note,double velocity,double rate,bool secondary=false) {
-        awake=int(rate*8);
-        double forceGain=1;
-        if(!secondary){
-            bounce=0;
-            if(note!=60){
-                // A rest lets the arm recover, but does not switch which
-                // stroke comes next. Chokes and mallet bounces don't count.
-                if(age>rate*.65)runLength=0;
-                ++repeat;
-                double speed=std::max(0.,1-age/(rate*.55));
-                double fatigue=g[9]*.004*std::min(1.,runLength/31.);
-                ++runLength;
-                double alternating=g[4]*((repeat&1)?.001:-.0045);
-                double momentum=g[7]*.0035*speed*lastVelocity;
-                double accent=g[8]*.010*(velocity-.6);
-                age=0;
-                // Keep the velocity used for contact time and UI in range.
-                // Preserve excess impulse even at maximum MIDI velocity.
-                double impulse=velocity*(1+alternating)*(1+momentum)*(1+accent)*(1-fatigue);
-                velocity=std::clamp(impulse,.001,1.);
-                forceGain=impulse/velocity;
-                lastVelocity=velocity;
-                memory=.8*memory+.2*noise();
-                rebound=p[21]*.003;
-                if(ext[doubleId]&&noise()+1<ext[doubleId]*.02){
-                    rebound=.38+.11*noise();bounce=int(rate*(.043+.012*noise()));
-                }else if(p[21]>0)bounce=int(rate*(.018+.00032*p[19]+.00015*p[22]));
-            }
-        }
-        energy=velocity*velocity*p[37]*.01;
-        auto vary=[&](int field,int depth,double draw){
-            const auto& k=controls[field];
-            return pm::dsp::varied(p[field],k.low,k.high,note==60?0.:p[depth],draw);
-        };
-        // Preserve the correlation between adjacent placements.
-        if(note!=60) drift=.68*drift+.32*noise();
-        double position=std::clamp(.01*vary(3,7,.62*drift+.38*noise())+player.dy/127.,0.,1.);
-        position+=memory*g[5]*.005+((repeat&1)?-1:1)*g[4]*.0012;
-        // Blend each alternating stroke toward its preceding placement error.
-        double& bias=remembered[repeat&1];
-        if(repeat>2)position+=(p[3]*.01+bias-position)*g[6]*.009;
-        position=std::clamp(position,0.,1.);
-        if(!secondary&&note!=60)bias=position-p[3]*.01;
-
-        // Aim is exact. Keep the legacy random draws so switching back does
-        // not change the sequence of hardness, grip and pitch variations.
-        bool spatial=point.face!=foundry::Areas::classic;
-        if(spatial)position=point.y/127.;
-        const double angle=vary(9,13,noise())*pi/180.+player.tilt;
-        // Consume independent random draws even when a depth is zero.
-        double hardness=std::clamp(.01*vary(2,12,noise())-responseModel.soft,0.,1.);
-        constexpr double hardnessScale[]={1,.49,1.24,.19};
-        hardness=std::min(1.,hardness*hardnessScale[int(p[18])]*(1-.004*p[22]));
-        double hitDb=vary(4,15,noise())-p[4];
-        if(note!=60){
-            double pitch=vary(0,10,noise())/p[0];
-            double duration=vary(1,11,noise())/p[1];
-            gripOffset=(vary(8,14,noise())-p[8])*.01;
-            if(tuneScale!=pitch||timeScale!=duration){
-                tuneScale=pitch;timeScale=duration;
-                prevRate=0;
-                configure(rate);
-            }
-        }
-        if(!secondary){
-            opening.active=false;
-            edge={};
-            if(note!=60){
-                if(hasBloom(int(gesture[gestureMode]))){
-                    double draw=gesture[openingVar]?noise():0.;
-                    opening.start(gesture,std::clamp(.01*p[8]+gripOffset,0.,1.),draw,note==57||note==59);
-                }
-                prepareContact(position,angle,velocity);
-            }
-        }
-        double grip=std::clamp(p[8]*.01+gripOffset+hand,0.,1.);
-        response=unsigned(hardness*255+.5)|(unsigned(grip*255+.5)<<8)|
-            (unsigned(128+std::lround(hitDb*127/54))<<16);
-        ring=unsigned(p[0]*tuneScale+.5)|(unsigned(p[1]*timeScale*1000+.5)<<10);
-        damp(note,rate);
-        // Pack the actual contact position and angle into the hidden UI meter.
-        hitCode=((hitCode^1024u)&1024u) | ((note>=56 && note<=60 ? note-56 : 0)<<7)
-                | unsigned(velocity*127+.5) | (unsigned(position*127+.5)<<11)
-                | (unsigned((angle*180/pi+15)*.5+.5)<<18);
-        contactBand.remaining=0;
+    void strike(int note,double velocity,double rate,bool=false) {
+        using namespace foundry::execution;
+        Recipe q;for(int f=0;f<Fields;f++)q.v[f]=specs[f].initial;
+        if(execution)q=*execution;
+        else if(note==60){q.v[Grip]=100;q.v[ReleaseOn]=0;q.v[CloseOn]=1;q.v[CloseTime]=18;}
+        const double previousGrip=opening.active?std::clamp(opening.grip+hand,0.,1.):0;
+        contacts={};nextContact=contactAge=0;bounce=0;
+        handX=q[GripX];handY=q[GripY];handAreaValue=q[GripArea];gripOffset=hand=0;
+        opening.start(q,previousGrip);
         if(note==60){
+            contactBand.remaining=0;hitCode=((hitCode^1024u)&1024u)|(4u<<7);damp(56,rate);
             for(auto& frame:impacts)for(double& f:frame)f=0;
             return;
         }
-        if(spatial)exciteSurface(angle);
-        else excite(note,position*.4*pi,angle);
-        bool measured=p[36]&&measurement[1]>0;
-        for(int j=0;j<16;j++){
-            coupling[j]*=1+energy*(nativeBarrio()&&j<5?0:j)*.065;
-            if(measured&&j<8){
-                // Normalize the reference open stroke at the default placement.
-                double ref=.18+.82*std::cos(modeOrder[j]*.27*.4*pi);
-                coupling[j]*=(velocity+(1-velocity)*measurement[j*4+3])/std::max(.34,std::abs(ref));
-            }
-        }
-        double onset=.001;
-        const bool body=note==57||note==58;
-        if(measured)onset=.001*(measurement[32]*velocity+measurement[33]*(1-velocity));
-        else if(nativeBarrio())onset=spatial?.020-.008*bodyWeight():(body?.012:.020);
-        rise=riseLength=int(rate*onset);
-        const double soft=1.-hardness;
-        // Flexible sticks broaden the contact. A sliding tip excites
-        // tangential modes, including a small slip on a straight strike.
-        double glance=ext[glanceId]*.01,oblique=std::abs(std::sin(angle));
-        double shear=ext[frictionId]*.01*(.16+.38*glance+.46*oblique);
-        const double contact=(1+.006*ext[flexId]+.4*glance)*(1.+.32*oblique);
-        // Shorter contact preserves upper modes in the original shell designs.
+        awake=int(rate*8);age=0;
+        if(!point.face)point={foundry::Areas::front,64,static_cast<unsigned char>(q[Y])};
+        lastVelocity=velocity;gripOffset=0;
+        contactAngle=q[Angle]*pi/180.;
+        contactHardness=std::clamp(.01*p[2]-responseModel.soft,0.,1.);
+        contactHardness=std::clamp(contactHardness*(1-.004*p[22]),0.,1.);
+        energy=velocity*velocity*p[37]*.01;
+        response=unsigned(contactHardness*255+.5)|(unsigned(q[Grip]*2.55+.5)<<8)|(128u<<16);
+        ring=unsigned(p[0]*tuneScale+.5)|(unsigned(p[1]*timeScale*1000+.5)<<10);
+        damp(56,rate);
+        hitCode=((hitCode^1024u)&1024u)|unsigned(velocity*127+.5)|(unsigned(point.y)<<11)|
+            (unsigned((q[Angle]+15)*.5+.5)<<18);
+        const double soft=1-contactHardness;
         const double tip=materials[materialOf(p)].contact*bells[profile].contact*(profile<classicCount?.75:1.);
-        double duration=measured?.00005+.00075*soft*soft:tip*(.00007+.0011*soft*soft)*(1.2-.3*velocity);
-        // Approximate the stiffer fold as a shorter contact, preserving
-        // impulse and returning to the flat-wall duration at either seam.
-        if(point.face==foundry::Areas::bend){
-            double u=point.x/127.;
-            duration/=std::sqrt(1.+.35*4.*u*(1.-u));
-        }
-        double samples=std::clamp(rate*std::sqrt(p[19]/60.)*std::sqrt(p[20]/20.)*duration*contact,2.,511.);
-        const double scale=std::sqrt(p[19]/60.)*forceGain*velocity*std::pow(10.,hitDb/20.);
-        auto noiseLevel=[&](double mouth,double tap){
-            return spatial?mouth+(tap-mouth)*bodyWeight():(body?tap:mouth);
-        };
-        if(edge.depth>0){
-            // The very short high band is the residual of unresolved lip
-            // resonances and a longer friction sound on a sliding contact.
-            double friction=ext[frictionId]*.01;
-            double level=.14+.20*edge.sharp+.15*edge.wear+edge.slide*(.22+.52*friction);
-            double core=0;
-            if(auto fit=reference())core=noiseLevel(fit->mouthNoise,fit->bodyNoise);
-            else if(nativeBarrio())core=noiseLevel(.22,.245);
-            contactBand.start(rate,scale*pickup(12)*materials[materialOf(p)].brightness*
-                (core+(level-core)*edge.depth),hardness,position);
-            contactBand.decay=std::exp(-1/(rate*(.007+.007*edge.depth*edge.slide)));
-            double gain=1.-edge.depth*edge.slide*.22;
-            edge.add(impacts,cursor,coupling,samples,rate,scale*gain*edge.depth,position,friction);
-            if(edge.depth>=1.)return;
-        }else if(!measured){
-            auto fit=reference();
-            const double strength=fit?noiseLevel(fit->mouthNoise,fit->bodyNoise):noiseLevel(.22,.245);
-            contactBand.start(rate,scale*strength*pickup(12)*materials[materialOf(p)].brightness,hardness,position);
-        }
-        for(int j=1;j<16;j++)
-            coupling[j]*=1+shear*std::min(1.,j*.25)*(j%2?1:-1);
-        pm::engines::strike::addPulse(impacts,cursor,coupling,samples,
-            (1-edge.depth)*scale,shear,[](unsigned j){return j%2?1:-1;});
+        const double compression=tip*(.00007+.0011*soft*soft)*(1.2-.3*velocity)*
+            std::sqrt(p[19]/60.)*std::sqrt(p[20]/20.)*(1+.006*ext[flexId])*(1+.2*q[ContactPoint]);
+        contactSpan=std::clamp(rate*compression,2.,511.);
+        contactScale=std::sqrt(p[19]/60.)*hitGain;
+        contactFriction=ext[frictionId]*.01;
+        auto geometry=shellSize(p);contactWidth=geometry.width;contactLength=geometry.length;
+        pm::engines::strike::ContactMotion motion;
+        motion.normalSpeed=2*velocity;motion.tangentialSpeed=q[MotionSpeed]*.01;
+        motion.direction=q[MotionDirection]*pi/180.;motion.followThrough=q[FollowThrough];
+        if(q[WithdrawOn]){motion.withdrawAfter=q[WithdrawDelay]*.001;motion.withdrawal=q[WithdrawAcceleration];}
+        motion.restitution=p[21]*.0085;motion.friction=contactFriction;motion.contactTime=compression;
+        contacts=pm::engines::strike::resolveContacts(motion);
+        rise=riseLength=int(rate*(nativeBarrio()?.020-.008*bodyWeight():.001));
+        if(contacts.count){deposit(contacts.contacts[0],rate);nextContact=1;}
     }
 
     unsigned heat() const {
@@ -388,20 +269,21 @@ struct Voice {
     double tick(double rate,double target){
         radiation={};
         ++age;
-
-        if(bounce&&!--bounce)strike(lastNote,lastVelocity*rebound,rate,true);
-        if(!awake){gain=target;return 0;}
+        ++contactAge;
+        if(nextContact<contacts.count&&contactAge>=contacts.contacts[nextContact].time*rate){
+            const auto event=contacts.contacts[nextContact++];deposit(event,rate);
+        }
+        if(!awake){if(opening.active)opening.advance(1./rate);gain=target;return 0;}
         --awake;
         if(age%128==0&&age<rate*3&&(mountFor(profile,ext)==1||
            (reference()&&age<rate*.024*8*timeScale*p[1]/.65)))damp(lastNote,rate);
         double sum=contactBand.tick();
         radiation={sum,0,0,0};
-        double handWeight=0,closedWeight=0;
+        double handWeight=0;
         if(opening.active){
             opening.advance(1./rate);
             double grip=std::clamp(opening.grip+hand,0.,1.);
             handWeight=grip*std::sqrt(grip)/rate;
-            closedWeight=opening.closed*opening.closed/rate;
         }
         energy*=1-90/rate;
         for(int i=0;i<16;i++){
@@ -410,7 +292,7 @@ struct Voice {
             double decay=damping[i];
             if(opening.active){
                 // exp(-x) to third order for small per-sample losses.
-                double x=handWeight*sensitivity[i]+closedWeight*muteLoss[i];
+                double x=handWeight*sensitivity[i];
                 decay*=x<.02?1-x*(1-x*(.5-x/6)):std::exp(-x);
             }
             responseModel.rotate(r.x,r.v,i,r.s);
@@ -423,7 +305,7 @@ struct Voice {
         }
         cursor=(cursor+1)&511;
         gain+=(target-gain)*200/rate;
-        if(cursor==0&&!bounce){
+        if(cursor==0&&nextContact>=contacts.count){
             double remaining=0;
             for(auto& r:bank)remaining+=std::abs(r.x)+std::abs(r.v);
             if(remaining<1e-8&&age>512)awake=0;
@@ -437,13 +319,68 @@ struct Voice {
 };
 struct Engine {
     pm::dsp::studio::Rack<maxSlots> studio{.87,.84,1.06};
+    pm::acoustic::CrossPickup<maxSlots> crossPickup;
+    bool crossDirty=true;
+    unsigned migratedLevels=0,presetChanges=0,hardnessWrites=0,presetUpdates=0;bool migratedRoom=false;
+    void resolveMalletPresets(){
+        for(int b=0;b<maxSlots;b++)if((presetChanges&(1u<<b))&&!(hardnessWrites&(1u<<b))){
+            a[baseFor(b)+2]=foundry::canonical::malletHardness[int(a[baseFor(b)+18])];presetUpdates|=1u<<b;
+        }
+        presetChanges=hardnessWrites=0;
+    }
+    void migrateLegacy(bool importState=true){
+        resolveMalletPresets();
+        if(importState)for(int b=0;b<maxSlots;b++){
+            auto* p=a+baseFor(b);
+            const int id=foundry::execution::trimMigrationId(b);
+            const float encoded=executionData.v[id-foundry::execution::first],previous=encoded?encoded-49:0;
+            if(p[38]!=previous){p[4]=std::clamp(p[4]+p[38]-previous,controls[4].low,controls[4].high);executionData.set(id,p[38]+49);migratedLevels|=1u<<b;}
+        }
+        if(a[spaceId]){
+            // Import the old environment as one explicit synthetic room. Its
+            // historical spacing/pan approximation is intentionally retired.
+            constexpr int types[]={0,1,2,3,0};
+            studio.global[pm::dsp::studio::space]=types[int(a[spaceId])];
+            studio.global[pm::dsp::studio::impulse]=a[roomId];
+            studio.global[pm::dsp::studio::early]=a[roomId]*.5f;
+            a[spaceId]=0;migratedRoom=true;
+        }
+    }
+    template<class Write>void drainCanonicalChanges(Write write){
+        for(int b=0;b<maxSlots;b++){
+            if(migratedLevels&(1u<<b)){write(baseFor(b)+4,a[baseFor(b)+4]);write(foundry::execution::trimMigrationId(b),executionData.v[foundry::execution::trimMigrationId(b)-foundry::execution::first]);}
+            if(presetUpdates&(1u<<b))write(baseFor(b)+2,a[baseFor(b)+2]);
+        }
+        migratedLevels=presetUpdates=0;
+        if(migratedRoom){
+            write(spaceId,0.f);
+            for(int f:{pm::dsp::studio::space,pm::dsp::studio::impulse,pm::dsp::studio::early})write(parameterCount+int(pm::dsp::studio::microphone)+f,studio.global[f]);
+            migratedRoom=false;
+        }
+    }
+    void prepareCross(double rate){
+        crossPickup.begin(rate,slots(a),331.3+.606*a[tempId]);
+        for(int b=0;b<slots(a);b++){
+            auto size=shellSize(voices[b].p);
+            double stagger=a[layoutId]==1?(b%2?.17:-.24):a[layoutId]==2?(b==0||b==slots(a)-1?.14:-.25):0;
+            // Same physical rack spacing as Art: one model unit is 95 mm.
+            pm::acoustic::Vec center{(b-(slots(a)-1)*.5)*2.02*9.5,(1.23-size.length/(1.99*95)+stagger)*9.5,0};
+            auto& one=studio.field.input[b];auto& two=studio.other.input[b];
+            crossPickup.place(b,center,one.scene,one.placement,one.cm,one.angle,false,studio.physical(b));
+            crossPickup.place(b,center,one.scene,two.placement,two.cm,two.angle,true,studio.slot[b][pm::dsp::studio::polarB]!=0);
+        }
+        crossPickup.trace();crossDirty=false;
+    }
     pm::play::Controls displacement;
-    pm::play::Book book()const{return Executions::book(a,slots(a));}
+    foundry::execution::Data executionData;
+    foundry::execution::Book book()const{return foundry::execution::book(a,slots(a),executionData);}
     float a[parameterCount]{};
     pm::dsp::Performance randomizer[maxSlots];
     Voice voices[maxSlots];
     foundry::Contact aim[16]{};
     foundry::Auditions auditions;
+    struct Preview {int part;foundry::execution::Recipe recipe;};
+    pm::audio::EventQueue<Preview,16> executionPreviews;
     // Coalesce UI notifications only. Apply every event at its sample offset.
     unsigned gestureChanges[maxSlots]{};
     uint64_t changedCCs=0;
@@ -496,32 +433,34 @@ struct Engine {
             int b=part?std::min(3,slots(a)-1):0,art=c=='O'?0:c=='T'?2:1;
             double vel=phraseVelocity*((art==0?.92:art==2?.74:.56)+(n%4==0?.06:0));
             auto& v=voices[b];
-            int delay=int(rate*.0005*a[170]*(1+v.noise()));
+            int delay=0;
             if(delay){v.wait=delay;v.pending=56+art;v.queuedVelocity=vel;}
             else hit(b,art,vel,rate);
         }
     }
     double phase=0;
     int64_t step=-1;
-    Engine(){for(int i=0;i<total;i++)a[i]=spec(i).start;activate();}
+    Engine(){studio.options.instrumentOwned=true;for(int i=0;i<total;i++)a[i]=spec(i).start;activate();}
     void activate(){
-        studio.clear();
+        migrateLegacy();
+        studio.clear();crossPickup.clear();crossDirty=true;
         displacement.reset();
         stopPhrase();phase=0;step=-1;
         std::fill_n(aim,16,foundry::Contact{});
-        auditions.drain([](auto){});
+        auditions.drain([](auto){});executionPreviews.drain([](auto){});
         meterFrames=0;peakHold=cpuAvg=0;
-        std::fill(room.begin(),room.end(),0);pos=0;bridge=0;
+        pos=0;bridge=0;
         for(auto& d:delays)std::fill_n(d,2048,0);
-        tail[0]=tail[1]=0;
         for(int b=0;b<maxSlots;b++){
             auto& v=voices[b];v=Voice{};v.reset(a,b);randomizer[b].seed(0x30c12,b);
             v.profile=int(v.p[6]);v.seed+=b*17239;
-            v.gain=v.p[35]?0:std::pow(10.,(v.p[4]+v.p[38])/20.);
+            v.gain=v.p[35]?0:std::pow(10.,v.p[4]/20.);
         }
     }
     float getParameterValue(int i)const{
-        if(i>=total&&i<total+maxSlots)return voices[i-total].point.pack();
+        if(i>=foundry::execution::first&&i<foundry::execution::end)return executionData.v[i-foundry::execution::first];
+        if(i>=total&&i<total+maxSlots)return voices[i-total].lastContact.pack();
+        if(i<0||i>=parameterCount)return 0;
         if(slotOf(i)<0||!meter(i))return a[i];
         auto& v=voices[slotOf(i)];
         if(fieldOf(i)==16&&v.opening.active)
@@ -529,13 +468,14 @@ struct Engine {
         return fieldOf(i)==5?v.hitCode:fieldOf(i)==16?v.response:fieldOf(i)==17?v.ring:v.heat();
     }
     void setParameterValue(int i,float x){
+        if(i>=foundry::execution::first&&i<foundry::execution::end){executionData.set(i,x);return;}
         if(i>=Depths::end&&i<parameterCount){a[i]=std::isfinite(x)?clean(i,x):0;return;}
         if(i>=Depths::first&&i<parameterCount){a[i]=Depths::clean(i,x);return;}
         if(i<0||i>=total||meter(i)||!std::isfinite(x))return;
         if(i==slotsId&&clean(i,x)!=a[i]){
             for(int b=int(clean(i,x));b<slots(a);b++){
-                auto& v=voices[b];v.wait=v.after=v.bounce=v.awake=0;v.contactBand.remaining=0;
-                v.opening={};v.edge={};
+                auto& v=voices[b];v.wait=v.after=v.bounce=v.awake=0;v.contacts={};v.nextContact=0;v.contactBand.remaining=0;
+                v.opening={};
                 for(auto& m:v.bank)m.x=m.v=0;
                 for(auto& pulse:v.impacts)std::fill_n(pulse,16,0.);
                 std::fill_n(delays[b],2048,0.f);studio.reset(b);v.previousSample=0;
@@ -543,6 +483,7 @@ struct Engine {
         }
         if(slotOf(i)>=0&&fieldOf(i)==8&&a[i]!=clean(i,x))voices[slotOf(i)].moveGrip(clean(i,x));
         a[i]=clean(i,x);
+        if(slotOf(i)>=0){if(fieldOf(i)==18)presetChanges|=1u<<slotOf(i);if(fieldOf(i)==2)hardnessWrites|=1u<<slotOf(i);}
         if(i>=gestureStart){
             if(gestureField(i)==handArea)voices[(i-gestureStart)/gestureFields].prevRate=0;
             return;
@@ -553,36 +494,102 @@ struct Engine {
         }else if(i>=cal)for(auto& v:voices)v.prevRate=0;
     }
     void radiation(int i){
+        crossDirty=true;
         if(studio.physical(i)){
             auto& v=voices[i];auto size=shellSize(v.p);
             double position=((v.hitCode>>11)&127)/127.;
-            auto q=v.point;
+            auto q=v.lastContact.face?v.lastContact:v.point;
             studio.emit(i,pm::acoustic::bell({(size.width+2*size.wall)/20,size.length/20,
                 (size.depth+2*size.wall)/20},q.face,q.face?q.x/127.:.5,
                 q.face?q.y/127.:((v.lastNote==57||v.lastNote==58)?.40:.03)+.46*position));
         }
     }
-    void hit(int b,int art,double vel,double rate,foundry::Contact point={},const pm::play::Profile* profile=nullptr){
-        if(b>=slots(a))return;
-        if(art!=4&&studio.options.kind!=pm::model::legacy){
-            auto& v=voices[b];
-            v.player=studio.perform(b);
-            v.responseModel=studio.emitters[b].response;
-            if(v.responseModel.restart){
-                for(auto& m:v.bank)m.x=m.v=0;
-                for(auto& pulse:v.impacts)std::fill_n(pulse,16,0.);
-                v.bounce=0;
-            }
-            vel=std::clamp(vel*v.player.power*v.responseModel.drive,.001,1.);
+    void execute(int b,foundry::execution::Recipe q,int channel,double incoming,double rate){
+        using namespace foundry::execution;
+        if(b<0||b>=slots(a))return;
+        resolveMalletPresets();
+        auto& voice=voices[b];
+        if(studio.rate!=rate)studio.begin(rate);
+        auto& rng=randomizer[b];displacement.select(book().mode());
+        if(q[Action]){
+            for(int f:{Grip,Release})q.set(f,rng.apply(q[f],specs[f].low,specs[f].high,q[specs[f].variation]));
+            voice.execution=&q;voice.strike(60,0,rate);voice.execution=nullptr;return;
         }
-        varyContact(voices[b],a,b,art,point,vel,randomizer[b],[&]{
-            auto& hand=voices[b].player;
-            if(point.face){point.x=hand.shift(point.x,hand.dx);point.y=hand.shift(point.y,hand.dy);}
-            voices[b].point=art==4?foundry::Contact{}:point;
-            voices[b].strike(56+art,vel,rate);
-        },profile);
-        if(art!=4)radiation(b);
-        if(art==4||!studio.options.linked()||!a[163])return;
+        voice.player=studio.perform(b,true);voice.responseModel=studio.emitters[b].response;
+        // One player stage: unique fatigue/momentum/accent controls join the
+        // shared hand/style result here, before a single velocity variation.
+        if(voice.age>rate*.65)voice.runLength=0;
+        double recovery=std::max(0.,1-voice.age/(rate*.55));
+        double fatigue=a[169]*.004*std::min(1.,voice.runLength/31.);
+        double momentum=a[167]*.0035*recovery*voice.lastVelocity;
+        double accent=a[168]*.010*((q[VelocitySource]?q[foundry::execution::Velocity]/127.:incoming)-.6);
+        voice.player.power*=(1+momentum)*(1+accent)*(1-fatigue);++voice.runLength;
+        studio.emitters[b].timing*=a[170]*.01;
+
+        if(voice.responseModel.restart){
+            for(auto& m:voice.bank)m.x=m.v=0;
+            for(auto& pulse:voice.impacts)std::fill_n(pulse,16,0.);
+        }
+        // Precedence: recipe -> channel offsets -> player -> one variation draw.
+        // The resolved event is local; stored profile/default values never move.
+        q.set(X,q[X]+(channel>=0?displacement.delta(channel,0):0)+voice.player.dx);
+        q.set(Y,q[Y]+(channel>=0?displacement.delta(channel,1):0)+voice.player.dy);
+        q.set(Angle,q[Angle]+voice.player.tilt*180/pi);
+        int x=q[X],y=q[Y];double angle=q[AreaAngle]*pi/180,c=std::cos(angle),sn=std::sin(angle);
+        for(int attempt=0;attempt<64;attempt++){
+            double u=rng.draw(),v=rng.draw();if(!q[Shape]&&u*u+v*v>1)continue;
+            double dx=u*q[XVar]*1.27,dy=v*q[YVar]*1.27,px=x+c*dx-sn*dy,py=y+sn*dx+c*dy;
+            if(px<0||px>127||py<0||py>127)continue;
+            q.set(X,px);q.set(Y,py);break;
+        }
+        for(int f:{Angle,Grip,Release})q.set(f,rng.apply(q[f],specs[f].low,specs[f].high,q[specs[f].variation]));
+        double velocity=rng.apply((q[VelocitySource]?q[foundry::execution::Velocity]/127.:incoming)*voice.player.power,1./127.,1.,q[VelocityVar]);
+        foundry::Areas::Face faces[]={foundry::Areas::front,foundry::Areas::bend,foundry::Areas::side};
+        float control[stride],partValues[perBell];auto p=voice.p;auto partPointer=voice.ext;
+        std::copy_n(p,stride,control);std::copy_n(partPointer,perBell,partValues);
+        control[21]=rng.apply(p[21],0,100,a[Depths::id(21,b)]);
+        for(int f:{frictionId,flexId})partValues[f]=rng.apply(partPointer[f],parts[f].low,parts[f].high,a[Depths::id(200+f,b)]);
+        // Creative per-hit pitch/decay/output variation is separate from the
+        // immutable bell/mallet definition, and sampled exactly once.
+        for(int field:{0,1,2,4}){
+            int depth=field==0?10:field==1?11:field==2?12:15;
+            auto spec=controls[field];control[field]=rng.apply(p[field],spec.low,spec.high,p[depth]);
+        }
+        voice.tuneScale=control[0]/p[0];voice.timeScale=control[1]/p[1];
+        control[0]=p[0];control[1]=p[1];voice.hitGain=std::pow(10.,(control[4]-p[4])/20.);
+        voice.p=control;voice.ext=partValues;voice.prevRate=0;voice.configure(rate);voice.execution=&q;
+        voice.point={faces[q[Face]],(unsigned char)q[X],(unsigned char)q[Y]};
+        voice.strike(56,velocity,rate);
+        voice.execution=nullptr;voice.p=p;voice.ext=partPointer;
+        radiation(b);couple(b,velocity,rate);
+    }
+    foundry::execution::Recipe auditionRecipe(int b,int art,foundry::Contact point={})const{
+        using namespace foundry::execution;
+        constexpr int recipeIndex[]={0,2,1,6,0};
+        auto q=book().recipe(recipeIndex[std::clamp(art,0,4)]);
+        q.v[Action]=art==4;
+        auto p=a+baseFor(b);
+        q.v[Angle]=int(p[9]);q.v[AngleVar]=int(p[13]);
+        q.v[VelocityVar]=int(a[Depths::id(::Velocity,b)]);
+        // Main map is a separate, labeled audition context. Key profiles are
+        // not modified merely because the player explores the surface.
+        if(point.face){
+            q.v[X]=point.x;q.v[Y]=point.y;q.v[Face]=point.face==foundry::Areas::front?0:point.face==foundry::Areas::bend?1:2;
+            q.v[XVar]=int(a[Depths::id(TargetX,b)]);q.v[YVar]=int(a[Depths::id(TargetY,b)]);q.v[Shape]=int(a[shapeId(b)]);
+        }
+        return q;
+    }
+    void hit(int b,int art,double vel,double rate,foundry::Contact point={},const pm::play::Profile* profile=nullptr){
+        if(b<0||b>=slots(a))return;
+        auto q=auditionRecipe(b,art,point);
+        if(profile){using namespace foundry::execution;
+            q.v[Grip]=(*profile)[pm::play::Pressure];q.v[GripVar]=(*profile)[pm::play::PressureSpread];q.v[Release]=(*profile)[pm::play::Release];
+            q.v[XVar]=q.v[YVar]=0; // Legacy adapter receives an already-resolved point.
+        }
+        execute(b,q,-1,vel,rate);
+    }
+    void couple(int b,double vel,double rate){
+        if(!studio.options.linked()||!a[163])return;
         for(int j=0;j<slots(a);j++)if(j!=b){
             auto& v=voices[j];v.awake=int(rate*6);
             for(int i=0;i<3;i++){
@@ -591,18 +598,17 @@ struct Engine {
             }
         }
     }
-    std::vector<float> room=std::vector<float>(262144);
     float delays[maxSlots][2048]{};
     unsigned pos=0;
     double cpuAvg=0,peakHold=0;
     int meterFrames=0;
-    double bridge=0,tail[2]{};
+    double bridge=0;
     void groove(int n,double rate,double lead){
         for(int b=0;b<slots(a);b++){
             auto stroke=score(a,n,b,sectionFor(a,n));
             if(!stroke.velocity)continue;
             auto& v=voices[b];
-            double jitter=a[styleId]==1?0:a[170]*.5*(1+v.noise());
+            double jitter=0;
             int delay=int(lead+rate*.001*(stroke.ms+jitter));
             if(v.wait&&delay>=v.wait){
                 v.after=delay+1-v.wait;v.afterNote=56+stroke.art;v.afterVelocity=stroke.velocity/127.;
@@ -616,21 +622,14 @@ struct Engine {
         changedCCs=0;std::fill_n(gestureChanges,maxSlots,0u);
         auto begin=std::chrono::steady_clock::now();
         double peak=0;
-        constexpr double times[]={0,.017,.031,.063,.081},feedback[]={0,.38,.56,.72,.08};
+        migrateLegacy(false);
         studio.bpm=bpm>0?bpm:a[161];studio.begin(rate);
-        int environment;
-        unsigned early,late,wide;
-        double roomL,roomR,transfer,master,phraseIncrement,increment;
+        double transfer,master,phraseIncrement,increment;
         double gain[maxSlots],left[maxSlots],right[maxSlots],width[maxSlots];
         bool running;
         // Learned CCs can precede a note in the same block. Refresh the
         // same cached controls as a host write without restarting the clock.
         auto refresh=[&](unsigned frame){
-            environment=int(a[spaceId]);
-            double distance=a[roomDistance]/343.,spread=a[roomWidth]/34300.;
-            early=unsigned(rate*distance);late=unsigned(rate*(distance+times[environment]));wide=unsigned(rate*spread);
-            double send=environment?a[roomId]*.017/std::sqrt(a[roomDistance]):0;
-            roomL=send*std::sqrt(1-a[roomPan]*.01);roomR=send*std::sqrt(1+a[roomPan]*.01);
             transfer=double(studio.options.linked())*a[linkId]*.000006*(1-.32*a[standId])*(1-.12*a[layoutId]);
             bool sync=a[162]==2&&bpm>0;
             running=a[162]&&(a[162]!=2||playing);
@@ -653,7 +652,7 @@ struct Engine {
                 v.responseModel.update(studio.options,i,rate);
                 studio.prepare(i,int(v.ext[micId]),v.p[32],v.p[33],1,i,331.3+.606*a[tempId]);
                 radiation(i);
-                gain[i]=v.p[35]?0:std::pow(10.,(v.p[4]+v.p[38])/20.);
+                gain[i]=v.p[35]?0:std::pow(10.,v.p[4]/20.);
                 if(!v.awake)v.gain=gain[i];
                 left[i]=std::sqrt(1-v.p[31]*.01);right[i]=std::sqrt(1+v.p[31]*.01);
                 width[i]=v.p[34]*.01;
@@ -662,6 +661,7 @@ struct Engine {
         };
         if(followHost&&!playing)stopPhrase();
         refresh(0);
+        if(frames)executionPreviews.drain([&](Preview event){execute(event.part,event.recipe,-1,112./127.,rate);});
         if(frames)auditions.drain([&](foundry::SurfaceStrike event){
             int b=event.action/5;
             if(event.action<0||b>=slots(a)||!event.velocity)return;
@@ -707,11 +707,8 @@ struct Engine {
                     auto r=book().route(k);
                     if(r.silent())continue;
                     if(r.assigned()){
-                        auto p=displacement.strike(book(),r,d[0]&15,randomizer[r.part]);
-                        foundry::Areas::Face faces[]={foundry::Areas::front,foundry::Areas::bend,foundry::Areas::side};
-                        foundry::Contact point{faces[p[pm::play::Face]],(unsigned char)p[pm::play::X],(unsigned char)p[pm::play::Y]};
                         voices[r.part].wait=voices[r.part].after=0;
-                        hit(r.part,p[pm::play::Gesture],(d[2]&127)/127.,rate,point,&p);
+                        execute(r.part,book().recipe(r.index),d[0]&15,(d[2]&127)/127.,rate);
                         continue;
                     }
                     if(offset>=phraseBase){
@@ -749,7 +746,7 @@ struct Engine {
                 }
                 phase+=increment;
             }
-            double l=0,r=0,raw[maxSlots],sum=0,motion=0;
+            double l=0,r=0,raw[maxSlots],sum=0,motion=0;pm::model::Emission emissions[maxSlots];
             for(int b=0;b<slots(a);b++){
                 auto& v=voices[b];
                 if(v.wait&&!--v.wait){
@@ -762,13 +759,18 @@ struct Engine {
                     v.bank[0].v+=f*(bridge-v.bank[0].v);
                     motion+=v.bank[0].v/std::max(4,slots(a));
                 }
-                raw[b]=v.tick(rate,gain[b]);sum+=raw[b];
+                auto priorContact=v.lastContact;
+                raw[b]=v.tick(rate,gain[b]);
+                if(v.lastContact!=priorContact)radiation(b);
+                emissions[b]=studio.source(b,raw[b],v.radiation);
+                raw[b]=emissions[b].sum();sum+=raw[b];
             }
             bridge+=.21*(motion-bridge);if(std::abs(bridge)<1e-20)bridge=0;
+            if(crossDirty)prepareCross(rate);
+            crossPickup.push(raw);
             for(int b=0;b<slots(a);b++){
                 auto& v=voices[b];auto m=v.ext;
-                double x=raw[b]+(v.p[35]?0:(sum-raw[b])*m[bleedId]*.003);
-                x=studio.process(b,x,v.radiation);
+                double x=studio.process(b,raw[b],emissions[b],crossPickup.receive(b,false),crossPickup.receive(b,true),true);
                 delays[b][pos&2047]=float(x);
                 x=delays[b][(pos-unsigned(rate*m[delayId]*.001))&2047]*(m[invertId]?-1:1);
                 double side=(x-v.previousSample)*width[b];v.previousSample=x;
@@ -783,18 +785,12 @@ struct Engine {
                     send(ch,studio.capsuleA[b],b);send(other,studio.capsuleB[b],maxSlots+1+b);
                 }else if(multi){int ch=2*(b+(b>=4));dl*=master;dr*=master;studio.limit(dl,dr,b);out[ch][t]=std::tanh(dl);out[ch+1][t]=std::tanh(dr);}
             }
-            auto tap=[&](unsigned d){return room[(pos-d)&262143];};
-            double reflection=tap(late),other=tap(late+wide*2);
-            tail[0]+=.32*(reflection-tail[0]);tail[1]+=.28*(other-tail[1]);
-            if(std::abs(tail[0])<1e-20)tail[0]=0;
-            if(std::abs(tail[1])<1e-20)tail[1]=0;
-            room[pos&262143]=float(environment?.5*sum+feedback[environment]*.5*(tail[0]+tail[1]):0);
             ++pos;
             double wetL=0,wetR=0;
             studio.returns(.5*(l+r),wetL,wetR);
             studio.monitor(.5*master*(l+r+wetL+wetR));
-            l=(multi?0:l)+wetL+roomL*(.48*tap(early)+tail[0]);
-            r=(multi?0:r)+wetR+roomR*(.48*tap(early+wide)+tail[1]);
+            l=(multi?0:l)+wetL;
+            r=(multi?0:r)+wetR;
             peak=std::max(peak,master*std::max({std::abs(sum),std::abs(l),std::abs(r)}));
             l*=master;r*=master;studio.limit(l,r);
             out[multi?8:0][t]=float(std::tanh(l));out[multi?9:1][t]=float(std::tanh(r));
