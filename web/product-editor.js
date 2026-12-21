@@ -9,9 +9,12 @@ import {cameraMemory} from './product-camera.js';
 import {mountKeyConfig} from './product-key-config.js';
 import {visibleParameters} from './parameter-ui.js';
 import {mountStudio} from './product-studio.js';
+import {mountRecording} from './product-recording.js';
+import {mountWorkbench} from './product-workbench.js';
 
-const groups={All:null,Play:0,Shell:1,Mallet:2,Player:3,Mix:4,Groove:5,Mount:7,Condition:8,Microphones:9,Room:10,Patterns:11};
-const extraGroups=['Mount','Condition','Microphones','Room','Patterns','FX','Model / I/O'];
+const groups={All:null,Play:0,Shell:1,Mallet:2,Player:3,Mix:4,Groove:5,Mount:7,Condition:8,Microphones:9,Room:10,Arrange:11};
+const groupNames={Condition:'Metal',Microphones:'Mics'};
+const extraGroups=['Mount','Condition','Microphones','Room','Arrange','Steps','FX','Model / I/O','System'];
 const preferenceKey='foundry-html-layout-v1';
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 
@@ -39,7 +42,7 @@ export default async function mountFoundry(plugin,root,options={}){
   <div class="width-divider" role="separator" tabindex="0" aria-label="Stage width" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="65"></div>
   <section class="controls-panel" aria-label="Sound controls">
    <div class="controls-heading"><button class="stage-restore" aria-label="Expand 3D view">${icon('deployed_code')}</button><h2>All</h2><span class="breadcrumb-divider">/</span><span class="selected-bell">BELL 1</span><span class="breadcrumb-divider">/</span><span class="channel-label">CH 1</span><label class="search-label"><span class="sr-only">Find a parameter</span>${icon('search')}<input type="search" placeholder="Search knobs…" aria-label="Find a parameter" aria-describedby="search-feedback"></label><button class="search-scope" aria-label="Search all slots" aria-pressed="true" title="Search all bells and microphones">All slots</button><button class="clear-search" aria-label="Clear knob search" title="Clear search (Esc)" disabled>×</button></div>
-   <div class="controls-scroll"><p id="search-feedback" class="search-feedback" role="status" hidden></p><div class="knobs"></div><section class="studio-panel" aria-label="Studio" hidden></section><div class="library-panel" hidden><h3>Presets</h3><p>Save or load the same sound in either web interface.</p><button data-preset="save">Save preset</button><button data-preset="load">Load preset</button><p>The native kit browser and pattern editor are available in Native UI.</p></div></div>
+   <div class="controls-scroll"><div class="learn-banner" hidden><span role="status"></span><button class="cancel-learn">Cancel MIDI learn</button></div><p id="search-feedback" class="search-feedback" role="status" hidden></p><div class="knobs"></div><section class="studio-panel" aria-label="Studio" hidden></section><section class="studio-panel recording-panel" aria-label="Mic and FX" hidden></section><section class="studio-panel workbench-panel library-panel" aria-label="Instrument tools" hidden></section><div class="group-actions"></div></div>
   </section>
  </div>
  <div class="height-divider" role="separator" tabindex="0" aria-label="Workspace height" aria-orientation="horizontal" aria-valuemin="280" aria-valuemax="700"></div>
@@ -49,18 +52,27 @@ export default async function mountFoundry(plugin,root,options={}){
  const node=plugin.audioNode,info=visibleParameters(await node.getParameterInfo(),await node.editorRequest('presentation')),entries=knobGroups(info,pairs),abort=new AbortController();
  const on=(target,type,fn,opts={})=>target.addEventListener(type,fn,{...opts,signal:abort.signal});
  const $=selector=>root.querySelector(selector),portrait=matchMedia('(max-width:900px) and (orientation:portrait)');
- let view,keyboard,keyConfig,studio,layout,values=[],category='All',selection=-1,slotSignature='',disposed=false;
- const widgets=new Map(),dockWidgets=new Map(),studioWidgets=new Map();
+ let view,keyboard,keyConfig,studio,recording,workbench,layout,values=[],category='All',selection=-1,slotSignature='',disposed=false;
+ const widgets=new Map(),dockWidgets=new Map(),studioWidgets=new Map(),recordingWidgets=new Map(),workWidgets=new Map();
  const memory=cameraMemory(()=>view,()=>refresh(),portrait,on);
  const categoryIds=new Map(),categoryFilters={'FX':/\bfx\b|reverb|echo|delay|filter|compress|drive|wet|dry|chorus|flanger|phaser|limiter|equaliz|gain/i,'Model / I/O':/model|enable|output|channel|quality|physical|sympathetic|vibration|microphone/i};
  let prefs={collapsed:false,width:48,height:430,searchAll:true};
  try{const saved=JSON.parse(localStorage.getItem(preferenceKey));if(saved){prefs={collapsed:!!saved.collapsed,width:clamp(Number(saved.width)||48,30,65),height:clamp(Number(saved.height)||430,280,700),searchAll:saved.searchAll!==false};}}catch{}
  const save=()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(prefs));}catch{}};
- const updateWidgets=()=>{for(const bank of [widgets,dockWidgets,studioWidgets])for(const [id,list]of bank)for(const w of list)w.update(values[id]);studio?.update();};
- const set=(id,value)=>{const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);values[id]=value;updateWidgets();const changes={[id]:{id,value,normalized:false}},preset=catalog.malletPresets?.[id];if(preset){values[preset.target]=preset.values[value];changes[preset.target]={id:preset.target,value:values[preset.target],normalized:false};updateWidgets();}node.setParameterValues(changes).catch(options.report);};
- const action=(id,value=0,other=0)=>{view.editor._pulso_ui_action(id,value,other);refresh();};
+ const updateWidgets=()=>{for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const [id,list]of bank)for(const w of list)w.update(values[id]);studio?.update();recording?.update();workbench?.update();};
+ const set=(id,value)=>{
+  const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);
+  values[id]=value;const changes={[id]:{id,value,normalized:false}},preset=catalog.malletPresets?.[id];
+  if(preset){values[preset.target]=preset.values[value];changes[preset.target]={id:preset.target,value:values[preset.target],normalized:false};}
+  // Keep the native editor's capture/save actions current during the interval
+  // before the audio snapshot echoes a drag, choice or typed value back.
+  for(const change of Object.values(changes))view?.editor._pulso_ui_parameter(Number(change.id),change.value);
+  updateWidgets();refresh();node.setParameterValues(changes).catch(options.report);
+ };
+
+ const action=(id,value=0,other=0)=>{view?.editor._pulso_ui_action(id,value,other);refresh();};
  const cc=createCCAssignment(root,{info,read:id=>view?.editor._pulso_ui_cc(Number(id))??-2,assign:async(id,number)=>{view.editor._pulso_ui_assign_cc(Number(id),number);await view.update();updateWidgets();},report:options.report});
- function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:pairs[id],info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=info[id].label.replace(/^Bell \d+ /,'');
+ function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:pairs[id],info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=knobLabel(id);
   for(const dial of card.querySelectorAll('.dial')){
    const outer=dial.classList.contains('dial-outer'),size=outer?56:34,radius=outer?24:15.5;
    dial.querySelector('svg').setAttribute('viewBox',`0 0 ${size} ${size}`);
@@ -69,8 +81,15 @@ export default async function mountFoundry(plugin,root,options={}){
   }
   return card;}
  function cancelWidgets(bank){for(const list of bank.values())for(const w of list)w.cancel();bank.clear();}
- function inExtra(id,name){const n=Number(id),end=catalog.studio?.modelEnd??catalog.modelStart;return n>=layout.parameterCount&&n<end&&((name==='FX'?n<catalog.fxEnd:n>=catalog.modelStart)||categoryFilters[name].test(info[id].label));}
- function owner(id){const match=info[id]?.label.match(/^(Bell|Slot|Pickup) (\d+) /);return match?{slot:Number(match[2])-1,mic:match[1]==='Pickup'}:null;}
+ function inExtra(id,name){
+  const n=Number(id),end=catalog.studio?.modelEnd??catalog.modelStart;
+  if(name==='FX')return n>=layout.parameterCount&&n<catalog.fxEnd||(catalog.panels?.recording.categories[id]||[]).some(tag=>tag.split(' ').includes('FX'));
+  return n>=layout.parameterCount&&n<end&&(n>=catalog.modelStart||categoryFilters[name].test(info[id].label));
+ }
+
+ function owner(id){const native=layout?.panels?.owners[id];if(native)return native;const match=info[id]?.label.match(/^(Bell|Slot|Pickup) (\d+) /);return match?{slot:Number(match[2])-1,mic:match[1]==='Pickup'?'A/B':''}:null;}
+ function knobLabel(id){const own=owner(id),label=info[id].label.replace(/^(Bell|Slot|Pickup) \d+ /,'');return own&&label.endsWith(' '+(own.slot+1))?label.slice(0,-String(own.slot+1).length-1):label;}
+
  function searchable(id){const own=owner(id);return !own||(own.slot<layout.count&&(prefs.searchAll||own.slot===layout.bell));}
  function matches(){
   const query=$('input[type=search]').value.trim().toLowerCase();
@@ -80,27 +99,32 @@ export default async function mountFoundry(plugin,root,options={}){
   else if(category==='FX'||category==='Model / I/O'){
    return entries.filter(({id})=>!catalog.retired?.includes(id)&&searchable(id)&&inExtra(id,category));
   }else ids=category==='Play'?[...layout.groups[0]]:layout.groups[groups[category]]||[];
-  return ids.filter(id=>info[id]&&!catalog.retired?.includes(id)).map(id=>({id,depth:pairs[id]}));
+  if(category==='Mallet')ids=[...ids,...(layout.groups[16]||[])];
+  if(category==='Shell')ids=[...ids,...(layout.groups[15]||[])];
+  return [...new Set(ids)].filter(id=>info[id]&&!catalog.retired?.includes(id)).map(id=>({id,depth:pairs[id]}));
  }
  function draw(){
   if(!layout)return;cancelWidgets(widgets);$('.knobs').replaceChildren();
-  const query=$('input[type=search]').value.trim(),library=category==='Library'&&!query,studioPage=category==='Model / I/O'&&!query;
-  $('.library-panel').hidden=!library;$('.knobs').hidden=library||studioPage;studio?.setActive(studioPage);root.classList.toggle('studio-active',studioPage);
-  $('.controls-heading h2').textContent=category;
+  const query=$('input[type=search]').value.trim(),studioPage=category==='Model / I/O'&&!query;
+  const recordingPage=['Microphones','Room','FX'].includes(category)&&!query,workPage=['Library','Arrange','Steps','System','Performance'].includes(category)&&!query;
+  const structured=studioPage||recordingPage||workPage;
+  $('.knobs').hidden=structured;studio?.setActive(studioPage);recording?.setActive(recordingPage);workbench?.setActive(workPage);root.classList.toggle('studio-active',structured);
+  if(view)action(90,recordingPage?1:workPage&&category==='Steps'?2:0);
+  const actions=$('.group-actions');actions.replaceChildren();if(!query&&!structured&&['Shell','Player'].includes(category)){const b=document.createElement('button');b.textContent=category==='Shell'?'Reset shell':'Hands and humanization';b.onclick=()=>category==='Shell'?action(73):choose('Player controls');actions.append(b);}
+  $('.controls-heading h2').textContent=groupNames[category]||category;
   for(const button of root.querySelectorAll('[data-category]'))button.setAttribute('aria-pressed',String(button.dataset.category===category));
-  const found=library||studioPage?[]:matches();
+  const found=structured?[]:matches();
   $('.clear-search').disabled=!query;$('.search-feedback').hidden=!query;$('.search-feedback').textContent=query?(found.length?`${found.length} controls · ${prefs.searchAll?'all bells and microphones':'Bell '+(layout.bell+1)+' and its microphones'}`:'No matching controls. Try a name or category, such as FX.') : '';
-  if(library)return;
   $('.search-scope').setAttribute('aria-pressed',String(prefs.searchAll));$('.search-scope').textContent=prefs.searchAll?'All slots':'Current';$('.search-scope').title=prefs.searchAll?'Search all bells and microphones':'Search the current bell and its microphones';
   const displayOwners=!!query&&prefs.searchAll||new Set(found.map(({id})=>owner(id)?.slot).filter(x=>x!==undefined)).size>1;
-  for(const {id}of found){const card=knob(id),own=owner(id);if(displayOwners&&own){const title=card.querySelector('.knob-title');title.textContent=info[id].label.replace(/^(Bell|Slot|Pickup) \d+ /,'');const tag=document.createElement('sup');tag.className='knob-slot';tag.textContent=String(own.slot+1)+(own.mic?'B':'');tag.title=own.mic?'Bell '+(own.slot+1)+' · microphone B':'Bell '+(own.slot+1);title.append(tag);}$('.knobs').append(card);}
+  for(const {id}of found){const card=knob(id),own=owner(id);if(displayOwners&&own){const title=card.querySelector('.knob-title');title.textContent=knobLabel(id);const tag=document.createElement('sup');tag.className='knob-slot';tag.textContent=String(own.slot+1)+(own.mic||'');tag.title=own.mic?'Bell '+(own.slot+1)+' · microphone '+own.mic:'Bell '+(own.slot+1);title.append(tag);}$('.knobs').append(card);}
   $('.controls-scroll').scrollTop=0;updateWidgets();
  }
- function choose(name){category=name;$('input[type=search]').value='';more.querySelector('select').value=extraGroups.includes(name)?name:'';draw();}
+ function choose(name){if(layout?.panels?.work.compact&&name!=='Performance')action(72);if(name==='Outputs'||name==='Player controls'){studio.show(name==='Outputs'?'Outputs':'Player');name='Model / I/O';}if(['Microphones','Room','FX'].includes(name))recording.show(name==='Microphones'?'Mics':name==='Room'?'Space':'Strip');if(['Library','Arrange','Steps','System','Performance'].includes(name))workbench.show(name);category=name;$('input[type=search]').value='';more.querySelector('select').value=extraGroups.includes(name)?name:'';draw();}
  const nav=$('.foundry-tabs');
  for(const name of ['All','Play','Shell','Mallet','Player','Mix','Groove','Library']){const b=document.createElement('button');b.textContent=name;b.dataset.category=name;on(b,'click',()=>choose(name));nav.append(b);}
  const more=document.createElement('label');more.className='more-groups';more.innerHTML='<span class="sr-only">More control groups</span><select aria-label="More control groups"><option value="">More</option></select>';
- for(const name of extraGroups)more.firstElementChild.nextElementSibling.add(new Option(name,name));nav.append(more);
+ for(const name of extraGroups)more.firstElementChild.nextElementSibling.add(new Option(groupNames[name]||name,name));nav.append(more);
  on(more.querySelector('select'),'change',e=>{if(e.target.value)choose(e.target.value);});
  for(const button of root.querySelectorAll('[data-group]'))on(button,'click',()=>choose(button.dataset.group));
  for(const button of root.querySelectorAll('[data-studio]'))on(button,'click',()=>{choose('Model / I/O');studio.show(button.dataset.studio);});
@@ -125,7 +149,7 @@ export default async function mountFoundry(plugin,root,options={}){
   e.preventDefault();search.focus({preventScroll:true});search.value+=e.key;draw();
  },{capture:true});
  on(root,'wheel',e=>{
-  const card=e.target.closest?.('.knob');if(!card||!e.ctrlKey||e.deltaY===0||root.querySelector('dialog[open]'))return;
+  const card=e.target.closest?.('.knob');if(!card||card.classList.contains('control-inactive')||!e.ctrlKey||e.deltaY===0||root.querySelector('dialog[open]'))return;
   e.preventDefault();const id=e.shiftKey?pairs[card.dataset.base]:card.dataset.base,p=info[id];if(!p)return;
   const step=p.discreteStep||(p.maxValue-p.minValue)/100;
   set(id,(values[id]??p.defaultValue)-Math.sign(e.deltaY)*step);
@@ -211,10 +235,14 @@ export default async function mountFoundry(plugin,root,options={}){
 
  let catalog={};
  function receive(next){
-  layout=next;memory.observe(next);keyConfig?.update(next);studio?.update(next.studio,next.bell,next.count);
+  layout=next;memory.observe(next);keyConfig?.update(next);studio?.update(next.studio,next.bell,next.count);recording?.update(next.panels?.recording,next.bell);workbench?.update(next.panels?.work,next.bell,next.count);
+  if(next.panels?.work){const state=next.panels.work;$('.learn-banner').hidden=state.learn===-1;$('.learn-banner span').textContent=state.learn===-2?'Choose a knob to assign its MIDI controller.':'Move a MIDI controller to finish the assignment.';}
+  if(next.panels?.work&&root.classList.contains('custom-key-height'))root.style.setProperty('--piano-height',next.panels.work.keyHeight+'px');
   if(next.profiles){catalog=next;for(const p of next.profiles)$('.bell-profile').add(new Option(p.name,p.id));
    const tag=(id,name)=>{if(!categoryIds.has(id))categoryIds.set(id,new Set());categoryIds.get(id).add(name);};
-   for(const [name,page]of Object.entries(groups))if(page!==null)for(const id of next.categoryIds[page]||[])tag(id,name);
+   for(const [name,page]of Object.entries(groups))if(page!==null)for(const id of next.categoryIds[page]||[]){tag(id,name);if(groupNames[name])tag(id,groupNames[name]);}
+   for(const [id,names]of Object.entries(next.panels?.recording.categories||{}))for(const name of names)tag(id,name);
+   for(const [page,name]of [[15,'Shell'],[16,'Mallet']])for(const id of next.categoryIds[page]||[])tag(id,name);
    const sections={Bodies:['radiation','sympathy','persistence','damper','rest_part','rest_x','rest_y','pressure'],Player:['hands','alternate','humanize','profiles','style','left_power','right_power','left_scatter','right_scatter','left_touch','right_touch'],Outputs:['custom_ir','route','independent_out'],Inspect:['analyzer','modes','mode']};
    for(const [name,keys]of Object.entries(sections))for(const key of keys){const f=next.studio?.fields[key];if(f)tag(f.id,name);}
    for(const {id,depth}of entries){for(const name of Object.keys(categoryFilters))if(inExtra(id,name))tag(id,name);if(depth)for(const name of categoryIds.get(depth)||[])tag(id,name);}
@@ -231,6 +259,12 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  const refresh=()=>view?.editor._pulso_ui_layout(0);
  studio=mountStudio($('.studio-panel'),{info,get:id=>values[id],set,knob:id=>knob(id,studioWidgets),clearKnobs:()=>cancelWidgets(studioWidgets),action,choose,request:(...args)=>node.editorRequest(...args),refresh:()=>view.update(),report:options.report||console.error});
+ on($('.cancel-learn'),'click',()=>action(70,0));
+ const panelOptions=bank=>({info,get:id=>values[id],set,knob:id=>knob(id,bank),clearKnobs:()=>cancelWidgets(bank),action,choose,editor:()=>view.editor,report:options.report||console.error});
+ recording=mountRecording($('.recording-panel'),panelOptions(recordingWidgets));
+ workbench=mountWorkbench($('.workbench-panel'),panelOptions(workWidgets));
+ on($('.workbench-panel'),'click',e=>{if(e.target.closest('.work-height'))root.classList.add('custom-key-height');});
+ on($('.controls-panel'),'pointerdown',e=>{const card=e.target.closest('.knob');if(!card||layout?.panels?.work.learn!==-2)return;const id=Number(e.target.closest('[data-parameter]')?.dataset.parameter||card.dataset.base);if(!Number.isFinite(id)||view.editor._pulso_ui_cc(id)===-2)return;e.preventDefault();e.stopImmediatePropagation();action(71,id);},{capture:true});
  view=await mountNativeEditor(plugin,$('canvas'),{...options,sceneOnly:true,onLayout:receive,onSnapshot:snapshot=>{values=snapshot;refresh();updateWidgets();keyboard?.update();},onMidi:(s,k,v)=>{keyboard?.midi(s,k,v);options.onMidi?.(s,k,v);}});
  view.editor._pulso_ui_layout(1);memory.start();placeDock();keyboard=mountPiano(root,view,plugin.descriptor.name,{configureOnKey:true});keyConfig=mountKeyConfig(root,view,action,on,()=>keyboard.release());refresh();
  // Cover the stage without stretching the native projection. The visible crop
@@ -251,6 +285,6 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  splitter('.width-divider','width',30,65,2,e=>e.clientX/$('.foundry-workspace').clientWidth*100);splitter('.height-divider','height',280,700,20,e=>e.clientY);
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
- on(window,'blur',()=>{endAim();keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
- return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();keyConfig.dispose();studio.dispose();sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
+ on(window,'blur',()=>{endAim();keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
+ return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
 }

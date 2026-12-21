@@ -78,33 +78,44 @@ void saveMidi(bool live){
         }
     }
 }
+// Shared by the native widgets and the HTML presentation adapter.
+template<class Write>void systemAction(int row,Write write){
+        if(row==0){
+            learn=learn==-1?-2:-1;message=learn==-2?"Touch a control, then move a CC":"Learn cancelled";
+        }else if(row==1){
+            for(int i=mapStart;i<cpuMeter;i++)write(i,0);
+            for(int i=Depths::route;i<Depths::end;++i)write(i,0);
+            learn=-1;message="Mappings cleared";
+        }else if(row==2)exploded=!exploded;
+        else if(row==3)keyHeight=keyHeight==ui::keys.h?98:keyHeight==98?80:ui::keys.h;
+        else if(row==4){
+            recording=!recording;
+            if(recording){take.clear();takeStart=Time::now();message="Recording strokes";}
+            else saveMidi(true);
+        }else if(row==5)saveMidi(false);
+        else if(row==6)compact=true;
+}
+template<class Write>void selectStep(int index,Write write){
+    if(index<0||index>=slots(a)*16)return;
+    int previous=cell;cell=index;int id=grid(cell);
+    if(!a[id])write(id,Stroke{0,100,0}.pack());
+    else if(previous==cell)write(id,0);
+}
+template<class Write>void copyGroove(Write write){
+    for(int j=0;j<slots(a)*16;j++)write(grid(j),score(a,(j%16+(a[claveId]==2?8:0))%16,j/16,int(a[160])+(a[160]>4?3:0),false).pack());
+    write(sequenceMode,1);message="Copied Groove into Edited";
+}
 template<class Write>bool studioClick(int x,int y,Write write){
     using namespace ui;
     if(!side.contains(x,y))return false;
     if(page==13){
-        if(systemRow(0).contains(x,y)){
-            learn=learn==-1?-2:-1;message=learn==-2?"Touch a control, then move a CC":"Learn cancelled";
-        }else if(systemRow(1).contains(x,y)){
-            for(int i=mapStart;i<cpuMeter;i++)write(i,0);
-            for(int i=Depths::route;i<Depths::end;++i)write(i,0);
-            learn=-1;message="Mappings cleared";
-        }else if(systemRow(2).contains(x,y))exploded=!exploded;
-        else if(systemRow(3).contains(x,y))keyHeight=keyHeight==keys.h?98:keyHeight==98?80:keys.h;
-        else if(systemRow(4).contains(x,y)){
-            recording=!recording;
-            if(recording){take.clear();takeStart=Time::now();message="Recording strokes";}
-            else saveMidi(true);
-        }else if(systemRow(5).contains(x,y))saveMidi(false);
-        else if(systemRow(6).contains(x,y))compact=true;
+        for(int row=0;row<7;row++)if(systemRow(row).contains(x,y))systemAction(row,write);
         return true;
     }
     if(page!=12)return false;
     for(int b=bank();b<std::min(bank()+4,slots(a));b++)for(int j=0;j<16;j++){
         if(!gridCell(j,b-bank()).contains(x,y))continue;
-        int previousCell=cell;cell=b*16+j;
-        int id=grid(cell);
-        if(!a[id])write(id,Stroke{0,100,0}.pack());
-        else if(previousCell==cell)write(id,0);
+        selectStep(b*16+j,write);
         return true;
     }
     if(stroke.contains(x,y)){
@@ -120,8 +131,7 @@ template<class Write>bool studioClick(int x,int y,Write write){
         write(i,next);
     }
     if(copyPreset.contains(x,y)){
-        for(int j=0;j<slots(a)*16;j++)write(grid(j),score(a,(j%16+(a[claveId]==2?8:0))%16,j/16,int(a[160])+(a[160]>4?3:0),false).pack());
-        write(sequenceMode,1);message="Copied Groove into Edited";
+        copyGroove(write);
     }else if(play.contains(x,y))write(162,a[162]?0:1);
     else if(exportMidi.contains(x,y))saveMidi(false);
     return true;
