@@ -233,9 +233,9 @@ int main(int argc,char** argv){
                 break;}
             case SDL_MOUSEBUTTONDOWN:{
                 int x=e.button.x,y=e.button.y;
+                pm::ui::DialModifiers modifiers(e.button.button==SDL_BUTTON_LEFT&&(SDL_GetModState()&KMOD_SHIFT));
                 if(!wk.keyEditor.open()&&e.button.button==1&&(SDL_GetModState()&KMOD_CTRL)){auto piano=wk.keyboardLayout();int key=piano.indexAt(x,y);if(key>=0){int a=piano.action(key);wk.keyEditor.choose(a<0?key:noteForAction(wk.a,a),a>=0&&a<5*slots(wk.a)?a/5:wk.bell);dirty=true;break;}}
                 if(wk.keyEditor.open()){
-                    pm::ui::DialModifiers modifiers(SDL_GetModState()&KMOD_SHIFT);
                     wk.keyEditor.down(x,y,e.button.button==3,wk.input,wk.book(),write,SDL_GetModState()&KMOD_SHIFT,e.button.button,SDL_GetModState()&KMOD_CTRL);
                     if(wk.keyEditor.audition){synth.executionPreviews.push({wk.keyEditor.draft.part,wk.keyEditor.draft.recipe});wk.keyEditor.audition=false;}dirty=true;break;
                 }
