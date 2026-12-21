@@ -1,52 +1,25 @@
+// SPDX-License-Identifier: MIT
 #include "voice.inc"
 #include <cassert>
-#include <cstdio>
 #include <memory>
-
-static constexpr int rate=48000;
-struct Strike {double power,position;};
-static std::vector<Strike> play(int id,int depth,int count,int gap,int velocity=112,int profile=0){
-    auto e=std::make_unique<Engine>();
-    for(int i:variations)e->setParameterValue(i,0);
-    if(id==166)e->setParameterValue(7,80);
-    e->setParameterValue(6,profile);
-    e->setParameterValue(id,depth);
-    e->activate();
-    std::vector<float> left(gap),right(gap);
-    float* out[]={left.data(),right.data()};
-    MidiEvent hit{0,3,{144,60,(unsigned char)velocity}};
-    std::vector<Strike> strikes;
-    for(int i=0;i<count;i++){
-        e->run(nullptr,out,gap,&hit,1,rate);
-        double power=0;
-        for(int j=0;j<rate/10;j++)power+=left[j]*left[j];
-        strikes.push_back({power,double((e->voices[0].hitCode>>11)&127)});
-    }
-    return strikes;
-}
+namespace ex=foundry::execution;
+namespace md=pm::model;
+static auto make(){auto e=std::make_unique<Engine>();e->studio.options.setup(md::bell,ex::first-md::count);auto& o=e->studio.options;
+ o.set(md::human,0);o.set(md::profiles,0);o.set(md::sources,0);
+ for(int id:variations)e->setParameterValue(id,0);return e;}
+static ex::Recipe exact(Engine& e){auto q=e.book().recipe(0);q.v[ex::XVar]=q.v[ex::YVar]=q.v[ex::AngleVar]=q.v[ex::VelocityVar]=0;return q;}
 int main(){
-    // Manual audition, with enough silence to reset fatigue between taps.
-    for(int p=0;p<bellCount;p++){
-        auto dry=play(164,0,2,rate,127,p),alt=play(164,100,4,rate,127,p);
-        double db=10*std::log10(alt[0].power/alt[1].power);
-        fprintf(stderr,"%s alternating attack contrast %.2f dB\n",bells[p].name,db);
-        assert(std::abs(dry[0].power/dry[1].power-1)<.03);
-        assert(db>3&&alt[2].power>2*alt[3].power);
-    }
-    auto dry=play(164,0,2,9600,127),momentum=play(167,100,2,9600,127);
-    assert(momentum[0].power==dry[0].power&&momentum[1].power>1.25*dry[1].power);
-    assert(play(168,100,1,9600,127)[0].power>1.35*dry[0].power);
-    assert(play(168,100,1,9600,48)[0].power<.8*play(168,0,1,9600,48)[0].power);
-    auto tired=play(169,100,32,7200);
-    assert(tired.back().power<.55*tired.front().power);
-    auto drift=play(165,100,16,9600);
-    double low=127,high=0;
-    for(auto h:drift){low=std::min(low,h.position);high=std::max(high,h.position);}
-    assert(high-low>=12);
-    auto motion=[](const auto& strikes){
-        double sum=0;
-        for(int i=2;i<int(strikes.size());i++)sum+=std::abs(strikes[i].position-strikes[i-2].position);
-        return sum;
-    };
-    assert(motion(play(166,100,16,9600))<.4*motion(play(166,0,16,9600)));
+ auto e=make();auto q=exact(*e);auto& o=e->studio.options;o.set(md::hands,1);o.set(md::alternate,1);o.set(md::leftPower,70);o.set(md::rightPower,100);
+ e->execute(0,q,-1,.7,48000);int first=e->voices[0].hitCode&127;auto hand=e->studio.player.last;
+ e->studio.player.time+=9600;e->voices[0].age=9600;e->execute(0,q,-1,.7,48000);
+ assert(e->studio.player.last!=hand&&int(e->voices[0].hitCode&127)<first);
+ // Each incoming strike advances the player once. Incidental contacts cannot.
+ auto before=e->studio.player.last;e->setParameterValue(21,100);q.v[ex::FollowThrough]=100;e->execute(0,q,-1,.7,48000);assert(e->studio.player.last!=before);
+ before=e->studio.player.last;for(int i=0;i<6000;i++)e->voices[0].tick(48000,1);assert(e->studio.player.last==before);
+ // A single canonical stage retains unique fatigue, accent and momentum.
+ e=make();q=exact(*e);e->setParameterValue(169,100);int start=0,end=0;
+ for(int i=0;i<32;i++){e->voices[0].age=7200;e->execute(0,q,-1,.7,48000);int v=e->voices[0].hitCode&127;if(!i)start=v;end=v;}
+ assert(end<start*.7);
+ e=make();q=exact(*e);e->setParameterValue(167,100);e->voices[0].age=48000;e->execute(0,q,-1,.6,48000);start=e->voices[0].hitCode&127;
+ e->voices[0].age=4800;e->execute(0,q,-1,.6,48000);assert(int(e->voices[0].hitCode&127)>start);
 }

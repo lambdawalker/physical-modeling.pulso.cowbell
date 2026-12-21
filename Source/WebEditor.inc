@@ -13,7 +13,8 @@ void browserLayout(bool catalog) override {
     if(wk.keyEditor.open()){
         auto b=wk.book();wk.keyEditor.ensure(b);auto& d=wk.keyEditor.draft;
         EM_ASM({Module.foundryLayout.key=({note:$0,part:$1,profile:$2,layout:$3,revision:$4,error:UTF8ToString($5),profiles:[],layouts:[],bindings:[],specs:[]});},d.note,d.part,d.profile,d.layout,d.revision,d.error.c_str());
-        for(int f=0;f<foundry::execution::Fields;f++){auto s=foundry::execution::specs[f];EM_ASM({Module.foundryLayout.key.specs.push({key:UTF8ToString($0),max:$1,min:$2});},s.key,s.high,s.low);}
+        for(int f=0;f<foundry::execution::Fields;f++){auto s=foundry::execution::specs[f];EM_ASM({Module.foundryLayout.key.specs.push({key:UTF8ToString($0),max:$1,min:$2,name:UTF8ToString($3),unit:UTF8ToString($4),group:UTF8ToString($5),choices:[]});},s.key,s.high,s.low,s.label,s.unit,foundry::execution::category(f));}
+        for(int f=0;f<foundry::execution::Fields;f++)for(int v=0;v<=foundry::execution::specs[f].high;v++)if(auto label=foundry::execution::Recipe::choice(f,v))EM_ASM({Module.foundryLayout.key.specs[$0].choices.push(UTF8ToString($1));},f,label);
         for(int p=0;p<16;p++){char name[25];b.name({d.part,p},name);auto q=b.recipe(p);
             EM_ASM({Module.foundryLayout.key.profiles.push({id:$0,name:UTF8ToString($1),values:[]});},p,name);
             for(int f=0;f<foundry::execution::Fields;f++)EM_ASM({Module.foundryLayout.key.profiles[$0].values.push($1);},p,q[f]);
@@ -39,23 +40,28 @@ void browserLayout(bool catalog) override {
     for(int page=0;page<=16;++page){
         if(page==6||page==12||page==13)continue;
         wk.page=page;
-        for(int row=0;row<7;++row){int id=page?wk.id(row):wk.base()+rows[row];
+        for(int row=0;row<7;++row){int id=page?wk.id(row):wk.playId(row);if(foundry::canonical::retired(id))continue;
             EM_ASM({(Module.foundryLayout.groups[$0]||(Module.foundryLayout.groups[$0]=[])).push(String($1));},page,id);
         }
     }
     wk.page=saved;
+    EM_ASM({Module.foundryLayout.groups[10]=([$0,$1,$2,$3]).map(String);},parameterCount+int(pm::dsp::studio::microphone)+int(pm::dsp::studio::space),parameterCount+int(pm::dsp::studio::microphone)+int(pm::dsp::studio::early),parameterCount+int(pm::dsp::studio::microphone)+int(pm::dsp::studio::impulse),foundry::execution::first-pm::model::count+pm::model::customIR);
+    for(int field=pm::model::hands;field<=pm::model::rightTouch;field++)EM_ASM({Module.foundryLayout.groups[3].push(String($0));},foundry::execution::first-pm::model::count+field);
     if(catalog){
-        EM_ASM({Module.foundryLayout.categoryIds={};});
+        EM_ASM({Module.foundryLayout.categoryIds={};Module.foundryLayout.retired=[];Module.foundryLayout.malletPresets={};});
+        for(int id=0;id<foundry::execution::first;id++)if(foundry::canonical::retired(id))EM_ASM({Module.foundryLayout.retired.push(String($0));},id);
+        for(int b=0;b<maxSlots;b++)for(int preset=0;preset<4;preset++)EM_ASM({const map=Module.foundryLayout.malletPresets;map[$0]||=({target:String($1),values:[]});map[$0].values.push($2);},baseFor(b)+18,baseFor(b)+2,foundry::canonical::malletHardness[preset]);
         int bell=wk.bell;
         for(wk.bell=0;wk.bell<int(maxSlots);wk.bell++)for(int page=0;page<=16;page++){
             if(page==6||page==12||page==13)continue;
             wk.page=page;
-            for(int row=0;row<7;row++){int id=page?wk.id(row):wk.base()+rows[row];
+            for(int row=0;row<7;row++){int id=page?wk.id(row):wk.playId(row);if(foundry::canonical::retired(id))continue;
                 EM_ASM({(Module.foundryLayout.categoryIds[$0]||(Module.foundryLayout.categoryIds[$0]=[])).push(String($1));},page,id);
             }
-            if(page==0)EM_ASM({Module.foundryLayout.categoryIds[0].push(String($0));},gestureId(wk.bell));
+
         }
         wk.bell=bell;wk.page=saved;
+        EM_ASM({for(const page of ([3,10]))Module.foundryLayout.categoryIds[page]=[...new Set([...(Module.foundryLayout.categoryIds[page]||[]),...Module.foundryLayout.groups[page]])];});
     }
     EM_ASM({Module.onLayout(Module.foundryLayout);});
 }

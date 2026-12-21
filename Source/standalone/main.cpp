@@ -157,6 +157,14 @@ int main(int argc,char** argv){
     };
     while(running){
         pollMidi();
+        SDL_LockAudioDevice(device);
+        synth.drainCanonicalChanges([&](int id,float value){
+            if(id>=foundry::execution::first)wk.executionData.set(id,value);
+            else if(id<parameterCount)wk.a[id]=value;
+            else wk.studioPanel.values.set(id-parameterCount,value,pm::dsp::studio::microphone);
+            dirty=true;
+        });
+        SDL_UnlockAudioDevice(device);
         if(test&&SDL_GetTicks()>=next){
             if(testIndex==5)break;
             postNote(midiBase(wk.a)+testIndex++,108);next=SDL_GetTicks()+260;

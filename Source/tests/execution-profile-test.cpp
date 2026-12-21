@@ -26,7 +26,7 @@ int main(){
   assert(std::abs(voice->voices[0].opening.grip*100-q.gripAt(25))<1e-6);
   assert(voice->voices[0].point.x==q[ex::X]&&voice->voices[0].point.y==q[ex::Y]);
  }
- auto v=engine();q.v[ex::Technique]=2;q.v[ex::SecondDelay]=18;v->execute(0,q,0,.8,48000);assert(v->voices[0].executionSecond==865);v->hit(0,4,.8,48000);assert(v->voices[0].executionSecond==0);
+ auto v=engine();q.v[ex::Technique]=2;q.v[ex::SecondDelay]=18;v->execute(0,q,0,.8,48000);assert(v->voices[0].contacts.count==1);v->hit(0,4,.8,48000);assert(v->voices[0].contacts.count==0);
  // Exact delay boundary and zero-time opening must not leave a stuck hold.
  auto instant=engine();q.v[ex::Release]=0;q.v[ex::ReleaseDelay]=10;q.v[ex::Technique]=0;
  instant->execute(0,q,0,.8,48000);for(int i=0;i<481;i++)instant->voices[0].tick(48000,1);
@@ -34,7 +34,7 @@ int main(){
  // Contact controls alter excitation, never the selected surface coordinates.
  auto render=[&](int technique,int point){auto e=engine();e->voices[0].configure(48000);auto r=q;r.v[ex::Grip]=0;r.v[ex::Technique]=technique;r.v[ex::ContactPoint]=point;
   e->execute(0,r,0,.8,48000);std::vector<double> audio;for(int i=0;i<5000;i++)audio.push_back(e->voices[0].tick(48000,1));return audio;};
- assert(render(0,0)!=render(1,0));assert(render(0,0)!=render(0,2));assert(render(0,0)!=render(2,0));
+ assert(render(0,0)==render(1,0));assert(render(0,0)!=render(0,2));assert(render(0,0)==render(2,0));
  // Fixed velocity ignores incoming note strength, and choke never deposits a new pulse.
  q.v[ex::Technique]=0;q.v[ex::VelocitySource]=1;q.v[ex::Velocity]=81;q.v[ex::VelocityVar]=0;v->execute(0,q,0,.1,48000);assert((v->voices[0].hitCode&127)==81);
  q.v[ex::Action]=1;v->execute(0,q,0,.9,48000);for(auto& row:v->voices[0].impacts)for(double x:row)assert(x==0);

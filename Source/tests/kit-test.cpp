@@ -64,10 +64,10 @@ int main(int argc,char** argv){
         MidiEvent grip{0,3,{(unsigned char)s,(unsigned char)(s==208?127:s==176?64:60),127}};
         assert(block(512,&grip)<open);
     }
-    synth.setParameterValue(21,80);synth.activate();block(512,&hit);
-    unsigned code=synth.getParameterValue(5);
+    synth.setParameterValue(21,80);synth.setParameterValue(foundry::execution::profileId(0,foundry::execution::FollowThrough),81);synth.activate();block(512,&hit);
+    assert(synth.voices[0].contacts.count>1);
     for(int i=0;i<5;i++)block(512);
-    assert(code!=synth.getParameterValue(5));
+    assert(synth.voices[0].nextContact>1);
     synth.setParameterValue(21,0);
     synth.setParameterValue(162,2);synth.activate();
     assert(block(512,nullptr,120,0,false)==0);

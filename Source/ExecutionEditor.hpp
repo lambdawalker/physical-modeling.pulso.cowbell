@@ -19,14 +19,16 @@ struct Editor:pm::ui::KeyEditor {
  static constexpr pm::ui::Rect gripSwitch{280,584,32,18};
  static constexpr pm::ui::Rect mapTool(int i){return {42+i*45,226,40,30};}
  static constexpr pm::ui::Rect selectBox(int field){
-  if(field==Technique)return {788,274,132,30};if(field==ContactPoint)return {936,274,138,30};
-  if(field==ReleaseCurve)return {842,621,208,30};if(field==VelocitySource)return {788,318,132,27};return {};
+  if(field==ReleaseCurve)return {842,621,208,30};return {};
  }
+ inline static constexpr int editable[]={X,Y,AreaAngle,VelocitySource,foundry::execution::Velocity,Angle,ContactPoint,MotionSpeed,MotionDirection,FollowThrough,Grip,Release,ReleaseDelay,GripRemaining,GripX,GripY,GripArea};
  static constexpr pm::ui::Rect knob(int f){
-  switch(f){case X:return {314,250,110,90};case Y:return {314,350,110,90};case AreaAngle:return {314,450,110,90};
-   case foundry::execution::Velocity:return {788,356,132,98};case Angle:return {936,356,138,98};
-   case GlideSpeed:return {860,459,132,100};case SecondDelay:return {788,459,132,100};case SecondStrength:return {936,459,138,100};
-   case Grip:return {40,607,170,104};case Release:return {226,607,170,104};case ReleaseDelay:return {412,607,170,104};case GripRemaining:return {598,607,170,104};default:return {};}
+  if(f==X)return {314,250,110,90};if(f==Y)return {314,350,110,90};if(f==AreaAngle)return {314,450,110,90};
+  constexpr int strikes[]={VelocitySource,foundry::execution::Velocity,Angle,ContactPoint,MotionSpeed,MotionDirection,FollowThrough};
+  constexpr int grips[]={Grip,Release,ReleaseDelay,GripRemaining,GripX,GripY,GripArea};
+  for(int i=0;i<7;i++)if(f==strikes[i])return {786+(i%3)*100,260+(i/3)*100,98,94};
+  for(int i=0;i<7;i++)if(f==grips[i])return {38+i*113,607,110,104};
+  return {};
  }
  void ensure(Book b)const{if(open()&&draft.note!=note)draft.load(b,note,preferred);}
  pm::play::Route selection(Book b)const{ensure(b);return {draft.part,draft.profile};}
@@ -38,7 +40,8 @@ struct Editor:pm::ui::KeyEditor {
  void legend(pm::ui::theme::Brush&,Book,int)const{}
  static pm::ui::Dial dial(int f,bool outer=false){auto r=knob(f);bool paired=specs[f].variation>=0;int side=r.w<=110?48:58;
   return {{r.cx()-side/2,r.y+24,side,side},{r.x+(outer?r.w/2:0),r.y+r.h-17,paired?r.w/2:r.w,18},{},paired?(outer?2:1):0};}
- bool visible(int f)const{return (f!=GlideSpeed&&f!=SecondDelay&&f!=SecondStrength)||(f==GlideSpeed?draft.recipe[Technique]==1:draft.recipe[Technique]==2);}
+ bool visible(int f)const{return !Recipe::retired(f);}
+
  void paint(pm::ui::theme::Brush& g,const pm::ui::Entry& input,Book b){
   using namespace pm::ui;using namespace theme;ensure(b);auto& q=draft.recipe;char text[150],name[25];
   g.frame(window,backgroundColor,10);g.text(42,102,"Execution profile",paper,title);
@@ -65,14 +68,15 @@ struct Editor:pm::ui::KeyEditor {
     double dx=u*q[XVar]*chart.w/100.,dy=v*q[YVar]*chart.h/100.;int nx=std::clamp(x+int(dx*std::cos(a)-dy*std::sin(a)),chart.x,chart.x+chart.w),ny=std::clamp(y-int(dx*std::sin(a)+dy*std::cos(a)),chart.y,chart.y+chart.h);if(i&&i%2)g.line(px,py,nx,ny,teal,2);px=nx;py=ny;}
    g.arc(x,y,7,0,6.2831853,amber,3);g.text(42,530,"Drag: aim  /  Shift-drag: variation",muted,tiny);g.text(42,546,"Right-click: strike",sand,tiny);
    g.frame({778,218,312,352},surface);g.text(792,242,"Strike",paper,title);
-   for(int f:{Technique,ContactPoint,VelocitySource}){auto r=selectBox(f);g.text(r.x,r.y-10,specs[f].label,sand,smallBold);const char* options=f==Technique?(q[f]==0?"Direct strike":q[f]==1?"Glancing stroke":"Double contact"):f==ContactPoint?(q[f]==0?"Tip":q[f]==1?"Shoulder":"Shaft"):(q[f]?"Fixed":"From MIDI");g.button(r,options);}
 
    g.frame({30,576,1060,154},surface);g.text(42,600,"Grip controls",paper,title);g.text(193,600,"Release",paper,title);
    g.fill(gripSwitch,q[ReleaseOn]?teal:edge,9);g.fill({gripSwitch.x+(q[ReleaseOn]?16:2),gripSwitch.y+2,14,14},q[ReleaseOn]?ink:muted,7);
    g.right(1072,600,"Hand damping and release",muted);
-   for(int f:{X,Y,AreaAngle,foundry::execution::Velocity,Angle,GlideSpeed,SecondDelay,SecondStrength,Grip,Release,ReleaseDelay,GripRemaining})if(visible(f)){
-    auto r=knob(f);g.center({r.x,r.y,r.w,20},specs[f].label,q.enabled(f)?paper:muted,smallBold);
-    auto d=dial(f);d.paint(g,input,entryTag+f,q[f],specs[f].low,specs[f].high,{specs[f].unit},-1,q.enabled(f)?amber:muted);
+   for(int f:editable)if(visible(f)){
+    auto r=knob(f);const char* labelText=specs[f].label;
+    if(f==ContactPoint){g.center({r.x,r.y-8,r.w,14},"Mallet contact",paper,tiny);g.center({r.x,r.y+5,r.w,14},"point",paper,tiny);}
+    else g.center({r.x,r.y,r.w,20},labelText,q.enabled(f)?paper:muted,r.w<111?tiny:smallBold);
+    auto d=dial(f);auto readout=d.value;const auto label=Recipe::choice(f,q[f]);if(label)d.value={};d.paint(g,input,entryTag+f,q[f],specs[f].low,specs[f].high,{specs[f].unit},-1,q.enabled(f)?amber:muted);if(label)g.center(readout,label,amber,tiny);
     if(int v=specs[f].variation;v>=0)dial(f,true).paint(g,input,entryTag+v,q[v],0,100,{"%"});
    }
    auto box=selectBox(ReleaseCurve);g.text(box.x,617,"Release curve",sand);g.button(box,q[ReleaseCurve]==0?"Linear":q[ReleaseCurve]==1?"Fast opening":"S-curve");
@@ -93,7 +97,7 @@ struct Editor:pm::ui::KeyEditor {
     previewRevision=draft.revision;auto& q=draft.recipe;pose.group=nullptr;pose.count=1;pose.vibrate=false;pose.mode=0;pose.zoom=1;pose.pan={};
     pose.yaw=q[Face]==2?1.5707963f:q[Face]==1?.785398f:.22f;pose.pitch=-.12f;
     foundry::Areas::Face faces[]={foundry::Areas::front,foundry::Areas::bend,foundry::Areas::side};
-    pose.target={faces[q[Face]],(unsigned char)q[X],(unsigned char)q[Y]};pose.preview={};pose.angle=q[Angle]*.017453293f;pose.grip=q[Grip]*.01f;pose.flash=0;
+    pose.target={faces[q[Face]],(unsigned char)q[X],(unsigned char)q[Y]};pose.preview={};pose.angle=q[Angle]*.017453293f;pose.grip=q[Grip]*.01f;pose.hand=q[GripY];pose.flash=0;pose.pickup[0].pattern=pose.pickup[1].pattern=0;
     foundry::Mesh mesh;mesh.build(pose);
     float minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
     for(size_t i=0;i<mesh.triangles.size();i++){if(mesh.articulation(i)<0||mesh.articulation(i)>=100)continue;auto v=mesh.triangles[i];minX=std::min(minX,v.x);maxX=std::max(maxX,v.x);minY=std::min(minY,v.y);maxY=std::max(maxY,v.y);}
@@ -139,7 +143,7 @@ struct Editor:pm::ui::KeyEditor {
   return true;
  }
  bool scroll(int x,int y,double step,bool control,bool shift,Book b){
-  if(!open())return false;ensure(b);if(showAffected){affectedOffset=std::max(0,affectedOffset+(step>0?-4:4));return true;}if(control)for(int f:{X,Y,AreaAngle,foundry::execution::Velocity,Angle,GlideSpeed,SecondDelay,SecondStrength,Grip,Release,ReleaseDelay,GripRemaining})if(visible(f)&&knob(f).contains(x,y)){
+  if(!open())return false;ensure(b);if(showAffected){affectedOffset=std::max(0,affectedOffset+(step>0?-4:4));return true;}if(control)for(int f:editable)if(visible(f)&&knob(f).contains(x,y)){
    int target=shift?specs[f].variation:f;if(target>=0&&draft.recipe.enabled(target))draft.edit(target,draft.recipe[target]+(step>0?1:-1));return true;}return window.contains(x,y);
  }
  template<class Write>bool down(int x,int y,bool right,pm::ui::Entry& input,Book b,Write write,bool=false){
@@ -163,9 +167,9 @@ struct Editor:pm::ui::KeyEditor {
   for(int i=0;i<6;i++){auto r=mapTool(i);r.y=251;r.w=39;if(in(r)){if(i<3)draft.edit(Face,i);else if(i<5)draft.edit(Shape,i-3);else audition=true;return true;}}
   if(in({42,289,258,214})){if(right){audition=true;return true;}drag=pm::ui::shiftDialDrag?101:100;originX=x;originY=y;originValue=draft.recipe[XVar];originVariation=draft.recipe[YVar];if(drag==100)move(x,y,b,write);return true;}
   if(in({193,581,122,24})){draft.edit(ReleaseOn,!draft.recipe[ReleaseOn]);return true;}
-  for(int f:{Technique,ContactPoint,VelocitySource,ReleaseCurve})if(in(selectBox(f))&&draft.recipe.enabled(f)){draft.edit(f,(draft.recipe[f]+(right?specs[f].high:1))%(specs[f].high+1));return true;}
-  for(int f:{X,Y,AreaAngle,foundry::execution::Velocity,Angle,GlideSpeed,SecondDelay,SecondStrength,Grip,Release,ReleaseDelay,GripRemaining})if(visible(f))for(bool outer:{true,false}){
-   int target=outer?specs[f].variation:f;if(target<0||!draft.recipe.enabled(target))continue;auto d=dial(f,outer);if(d.contains(x,y)){if(!d.start(input,entryTag+target,x,y,{specs[target].unit})){drag=target;dragField=target;originY=y;originValue=draft.recipe[target];}return true;}}
+  for(int f:{ReleaseCurve})if(in(selectBox(f))&&draft.recipe.enabled(f)){draft.edit(f,(draft.recipe[f]+(right?specs[f].high:1))%(specs[f].high+1));return true;}
+  for(int f:editable)if(visible(f))for(bool outer:{true,false}){
+   int target=outer?specs[f].variation:f;if(target<0||!draft.recipe.enabled(target))continue;auto d=dial(f,outer);if(d.contains(x,y)){if(!outer&&Recipe::choice(f,draft.recipe[f])&&d.value.contains(x,y)){draft.edit(f,(draft.recipe[f]+(right?specs[f].high:1))%(specs[f].high+1));return true;}if(!d.start(input,entryTag+target,x,y,{specs[target].unit})){drag=target;dragField=target;originY=y;originValue=draft.recipe[target];}return true;}}
   return true;
  }
 };

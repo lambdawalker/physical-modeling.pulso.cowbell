@@ -61,7 +61,7 @@ int main(){
                 for(int v=knob.y;v<knob.y+knob.h;++v)amber|=color(u,v)==ui::amber;
             assert(amber);
             int px=size.x()+display.pixel(x),py=size.y()+display.pixel(y);
-            assert(w.at(size.localX(px),size.localY(py))==rows[j]);
+            assert(w.at(size.localX(px),size.localY(py))==w.playId(j));
         }
         for(int b=0;b<slots(w.a);b++){
             auto& hit=display.picks.data;

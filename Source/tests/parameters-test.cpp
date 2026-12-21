@@ -1,4 +1,5 @@
 #include "voice.inc"
+#include "Canonical.hpp"
 #include <cassert>
 #include <cstdio>
 #include <memory>
@@ -53,6 +54,9 @@ static Audio render(int id,float value){
         frames=16*7200;
         for(int i=0;i<16;i++)hit(i*7200);
     }else hit(0);
+    if(id==part(0,frictionId))e->setParameterValue(foundry::execution::profileId(0,foundry::execution::MotionSpeed),151);
+    if(id==21)e->setParameterValue(foundry::execution::profileId(0,foundry::execution::FollowThrough),81);
+    if(id==170){e->studio.options.setup(pm::model::bell,foundry::execution::first-pm::model::count);e->studio.options.set(pm::model::sources,0);}
     set(id,value);
     e->activate();
     Audio audio(2*frames);
@@ -80,7 +84,7 @@ int main(){
         assert(score(kit->a,n,b,4).pack()==score(kit->a,n%16,b,4,false).pack());
     int checks=0,failed=0;
     for(int i=0;i<total;i++){
-        if(i>=gestureId(1))continue;
+        if(i>=gestureId(1)||foundry::canonical::retired(i))continue;
         if(i<gestureStart&&(meter(i)||slotOf(i)>0||(i>=cal&&i<legacyMap)||
            (i>=part(1)&&i<standId)||(i>=chainStart&&i!=slotsId)))continue;
         auto k=spec(i);
