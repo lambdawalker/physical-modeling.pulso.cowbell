@@ -1,5 +1,5 @@
-FOUNDRY 4.0 — CANONICAL EXECUTION UPDATE
-======================================
+Foundry 4.0.0   /   Canonical execution
+=====================================
 The historical 3.x reference below is retained for old recordings and kits.
 Gesture, main Grip, Hand Bloom/Edge/Contact mode panels, forced second contact,
 Classic position and duplicate shared material controls have been retired.
