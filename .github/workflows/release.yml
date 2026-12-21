@@ -41,7 +41,7 @@ jobs:
 
   packages:
     needs: dependencies
-    uses: lambdawalker/physical-modeling.pulso.common/.github/workflows/build-vst.yml@aaad44bd0dd943ff8d41ac07f060054e6c7dfe4a
+    uses: lambdawalker/physical-modeling.pulso.common/.github/workflows/build-vst.yml@d16fb624296476c43482c887ecaa36c548f84f6b
     with:
       product: Foundry
       slug: foundry

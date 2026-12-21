@@ -11,8 +11,17 @@ void browserLayout(bool catalog) override {
     const auto& target=wk.strikes.targets[wk.bell];
     EM_ASM({Object.assign(Module.foundryLayout,{x:$0,y:$1,velocity:$2,face:$3,rack:!!$4,vibration:!!$5,view:$6});},
         target.point.x,target.point.y,target.velocity,target.point.face,wk.rack,pose.vibrate,wk.view);
+    EM_ASM({Object.assign(Module.foundryLayout,{spreadX:$0,spreadY:$1,rotation:$2,variationShape:$3});},target.spreadX,target.spreadY,target.rotation,target.variationShape);
     EM_ASM({Module.foundryLayout.surfaceMap=({rows:[],spans:[]});});
     for(int row=0;row<7;row++)EM_ASM({Module.foundryLayout.surfaceMap.rows.push($0);Module.foundryLayout.surfaceMap.spans.push($1);},foundry::execution::SurfaceMap::height[row],foundry::execution::SurfaceMap::rowWidth(target.point.face==foundry::Areas::bend?1:target.point.face==foundry::Areas::side?2:0,row));
+    EM_ASM({Module.foundryLayout.surfaces=[];});
+    for(int face=0;face<3;face++){
+        pm::execution::Surface chart{pm::execution::SurfaceShape::trapezoid};
+        for(int row=0;row<7;row++)chart.rows.push_back({foundry::execution::SurfaceMap::height[row],foundry::execution::SurfaceMap::rowWidth(face,row)});
+        pm::ui::browser::surface(chart);
+        const char* labels[]={"Front","Bend","Side"};const int ids[]={1,3,2};
+        EM_ASM({Module.foundryLayout.surfaces.push(Object.assign({id:$0,label:UTF8ToString($1)},Module.pulsoSurface));},ids[face],labels[face]);
+    }
     EM_ASM({Module.foundryLayout.camera=({yaw:$0,pitch:$1,zoom:$2,x:$3,y:$4,rack:!!$5});},pose.yaw,pose.pitch,pose.zoom,pose.pan.x,pose.pan.y,wk.rack);
     if(wk.keyEditor.open()){
         auto b=wk.book();wk.keyEditor.ensure(b);auto& d=wk.keyEditor.draft;
@@ -28,6 +37,7 @@ void browserLayout(bool catalog) override {
             Module.profileScene.camera=({yaw:$5,pitch:$6,zoom:$7,x:$8,y:$9});
             Module.profileScene.map=({rows:[],spans:[]});
         },pe.sceneRevision,pe.previewVertices.data(),pe.previewVertices.size(),pe.viewport.w,pe.viewport.h,pe.cameraYaw,pe.cameraPitch,pe.cameraZoom,pe.cameraX,pe.cameraY,pe.fitWidth,pe.fitHeight);
+        EM_ASM({Module.profileScene.pickSerial=$0;Module.profileScene.point=({face:$1,x:$2,y:$3});},pe.pickSerial,d.recipe[foundry::execution::Face],d.recipe[foundry::execution::X],d.recipe[foundry::execution::Y]);
         for(int row=0;row<7;row++)EM_ASM({Module.profileScene.map.rows.push($0);Module.profileScene.map.spans.push($1);},foundry::execution::SurfaceMap::height[row],foundry::execution::SurfaceMap::rowWidth(d.recipe[foundry::execution::Face],row));
         for(int f=0;f<foundry::execution::Fields;f++){auto s=foundry::execution::specs[f];EM_ASM({Module.foundryLayout.key.specs.push({key:UTF8ToString($0),max:$1,min:$2,name:UTF8ToString($3),unit:UTF8ToString($4),group:UTF8ToString($5),choices:[]});},s.key,s.high,s.low,s.label,s.unit,foundry::execution::category(f));}
         for(int f=0;f<foundry::execution::Fields;f++)for(int v=0;v<=foundry::execution::specs[f].high;v++)if(auto label=foundry::execution::Recipe::choice(f,v))EM_ASM({Module.foundryLayout.key.specs[$0].choices.push(UTF8ToString($1));},f,label);
@@ -116,6 +126,9 @@ void browserAction(int action,float value,float other) override {
     case 12: pose.yaw=value;pose.pitch=std::clamp(other,-1.5f,1.5f);break;
     case 13: pose.zoom=std::clamp(value,.25f,4.f);wk.rack=other!=0;break;
     case 14: pose.pan.x=std::clamp(value,-4096.f,4096.f);pose.pan.y=std::clamp(other,-4096.f,4096.f);break;
+    case 15: wk.strikes.targets[wk.bell].set(3,value);wk.strikes.targets[wk.bell].set(4,other);break;
+    case 16: wk.strikes.targets[wk.bell].set(5,value);break;
+    case 17: wk.strikes.targets[wk.bell].set(6,value);break;
     case 20: {
         if(value<0){wk.keyEditor.note=wk.keyEditor.draft.note=-1;break;}
         if(value>127)return;int key=int(value),a=wk.keyboardLayout().action(key);
@@ -141,6 +154,7 @@ void browserAction(int action,float value,float other) override {
     case 33: {if(!wk.keyEditor.open())return;auto& e=wk.keyEditor;e.cameraY=std::clamp(value,-4096.f,4096.f);e.invalidateCamera();break;}
     case 34: {if(!wk.keyEditor.open())return;wk.keyEditor.resetCamera();break;}
     case 35: {if(!wk.keyEditor.open())return;break;}
+    case 37: {if(!wk.keyEditor.open()||!std::isfinite(value)||!std::isfinite(other))return;auto& e=wk.keyEditor;foundry::Pose pose;wk.shape(pose,e.draft.part);e.preparePreview(pose,wk.book());if(e.pickPreview(int(std::clamp(value,-1.f,4096.f)),int(std::clamp(other,-1.f,4096.f)))){e.audition=false;auditionExecution();}break;}
     case 90:webPanel=std::clamp(int(value),0,2);return; // HTML visibility does not alter the 3D scene.
     case 36: {wk.studioPanel.recordingPreset(wk.micStrip(),int(value),[&](int id,float v){browserWrite(id,v);});break;}
 

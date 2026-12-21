@@ -16,6 +16,8 @@ struct Editor:pm::ui::KeyEditor {
  void invalidateCamera(){previewRevision=-1;sceneRevision++;}
  void resetCamera(){cameraYaw=draft.recipe[Face]==2?1.5707963f:draft.recipe[Face]==1?.785398f:.22f;cameraPitch=-.12f;cameraZoom=1;cameraX=cameraY=0;invalidateCamera();}
  int dragField=-1,originX=0,originY=0;double originValue=0,originVariation=0;
+ unsigned pickSerial=0;
+ std::vector<foundry::Contact> previewContacts;
  int nameEditing=-1,affectedOffset=0;bool showAffected=false;
  std::vector<unsigned> previewPixels;std::vector<float> previewDepth;int previewRevision=-1;
  static constexpr pm::ui::Rect window{16,72,1088,708},map{42,267,258,214},done{950,738,130,30},cancel{852,738,86,30};
@@ -66,7 +68,7 @@ struct Editor:pm::ui::KeyEditor {
   g.button({966,172,108,27},"Affected keys",showAffected);
   if(!q[Action]){
    g.frame({30,218,736,280},surface);g.text(42,242,"Strike position",paper,title);
-   constexpr const char* tools[]={"Front","Bend","Side","( )","[ ]","Hit","Shape"};
+   constexpr const char* tools[]={"S1","S2","S3","( )","[ ]","Hit","Shape"};
    for(int i=0;i<7;i++){auto r=mapTool(i);r.y=251;r.w=39;g.button(r,i==6?"":tools[i],i<3?q[Face]==i:i<5?q[Shape]==i-3:i==6&&surfaceShape);
     if(i==6){auto color=surfaceShape?ink:teal;g.line(r.x+14,r.y+6,r.x+25,r.y+6,color,2);g.line(r.x+25,r.y+6,r.x+32,r.y+24,color,2);g.line(r.x+32,r.y+24,r.x+7,r.y+24,color,2);g.line(r.x+7,r.y+24,r.x+14,r.y+6,color,2);g.line(r.cx(),r.y+9,r.cx(),r.y+21,color);}}
 
@@ -120,7 +122,7 @@ struct Editor:pm::ui::KeyEditor {
     for(size_t i=0;i<mesh.triangles.size();i++){if(mesh.articulation(i)<0||mesh.articulation(i)>=100)continue;auto v=mesh.triangles[i];minX=std::min(minX,v.x);maxX=std::max(maxX,v.x);minY=std::min(minY,v.y);maxY=std::max(maxY,v.y);}
     float scale=std::min((r.w-24)/(maxX-minX),(r.h-20)/(maxY-minY)),cx=(minX+maxX)*.5f,cy=(minY+maxY)*.5f;
     fitWidth=(maxX-minX)*scale;fitHeight=(maxY-minY)*scale;
-    previewPixels.assign(r.w*r.h,0x0d1519);previewDepth.assign(r.w*r.h,1e9f);
+    previewPixels.assign(r.w*r.h,0x0d1519);previewDepth.assign(r.w*r.h,1e9f);previewContacts.assign(r.w*r.h,{});
     for(auto& v:mesh.triangles){v.x=r.w*.5f+(v.x-cx)*scale*cameraZoom+cameraX;v.y=r.h*.5f-(v.y-cy)*scale*cameraZoom+cameraY;}
     // Depth-tested variation outline follows the same playable mesh as X/Y.
     foundry::Wall wall(0,pose,faces[q[Face]]);foundry::Vertex previous{};
@@ -131,6 +133,7 @@ struct Editor:pm::ui::KeyEditor {
      if(i&&i%2){float dx=current.x-previous.x,dy=current.y-previous.y,length=std::hypot(dx,dy);if(length>.01f){dx*=.8f/length;dy*=.8f/length;auto a=previous,b=previous,c=current,d=current;a.x-=dy;a.y+=dx;b.x+=dy;b.y-=dx;c.x+=dy;c.y-=dx;d.x-=dy;d.y+=dx;mesh.triangles.insert(mesh.triangles.end(),{a,b,c,a,c,d});}}previous=current;
     }
     previewVertices=mesh.triangles;sceneRevision++;
+    foundry::Wall pickWalls[]={foundry::Wall(0,pose,foundry::Areas::front),foundry::Wall(0,pose,foundry::Areas::bend),foundry::Wall(0,pose,foundry::Areas::side)};
     for(unsigned i=0;i<mesh.triangles.size();i+=3){auto a=mesh.triangles[i],b=mesh.triangles[i+1],c=mesh.triangles[i+2];
      float det=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);if(std::abs(det)<.001f)continue;
      int x0=std::max(0,int(std::min({a.x,b.x,c.x}))),x1=std::min(r.w-1,int(std::max({a.x,b.x,c.x})));
@@ -139,12 +142,18 @@ struct Editor:pm::ui::KeyEditor {
       float dx=x-a.x,dy=y-a.y,u=(dx*(c.y-a.y)-dy*(c.x-a.x))/det,v=((b.x-a.x)*dy-(b.y-a.y)*dx)/det;
       if(u<0||v<0||u+v>1)continue;float z=a.z+u*(b.z-a.z)+v*(c.z-a.z);int at=y*r.w+x;if(z>=previewDepth[at])continue;
       unsigned rgb=0;for(int k=0;k<24;k+=8)rgb=(rgb<<8)|unsigned(((a.color>>k)&255)*(1-u-v)+((b.color>>k)&255)*u+((c.color>>k)&255)*v);
-      previewDepth[at]=z;previewPixels[at]=rgb;
+      previewDepth[at]=z;previewPixels[at]=rgb;previewContacts[at]={};
+      if(i<mesh.overlay&&mesh.articulation(i)>=0&&mesh.articulation(i)<100)for(const auto& wall:pickWalls){auto contact=wall.resolve({i,z,u,v});if(contact.face){previewContacts[at]=contact;break;}}
      }
     }
    }
 
   }
+ }
+ bool pickPreview(int x,int y,bool play=true){
+  if(draft.recipe[Action]||x<0||y<0||x>=viewport.w||y>=viewport.h||previewContacts.size()!=std::size_t(viewport.w*viewport.h))return false;
+  auto p=previewContacts[y*viewport.w+x];if(!p.face)return false;
+  draft.edit(Face,p.face==foundry::Areas::front?0:p.face==foundry::Areas::bend?1:2);draft.edit(X,p.x);draft.edit(Y,p.y);if(play){audition=true;pickSerial++;}return true;
  }
  void preview(pm::ui::theme::Brush& g,foundry::Pose pose,Book b){
   using namespace pm::ui;using namespace theme;preparePreview(pose,b);if(!draft.recipe[Action])g.bitmap(viewport,previewPixels.data());
@@ -169,6 +178,7 @@ struct Editor:pm::ui::KeyEditor {
   if(!open()||drag<0)return false;ensure(b);
   if(drag>=200){if(drag==200){cameraYaw+=(x-originX)*.012f;cameraPitch=std::clamp(cameraPitch+(y-originY)*.01f,-1.45f,1.45f);}else if(drag==201){cameraX+=x-originX;cameraY+=y-originY;}else cameraZoom=std::clamp(cameraZoom*std::exp((originY-y)*.01f),.25f,4.f);originX=x;originY=y;invalidateCamera();}
   else if(drag==100){double fy=std::clamp((chart.y+chart.h-y)/double(chart.h),0.,1.);draft.edit(X,127*SurfaceMap::inverse(draft.recipe[Face],(x-chart.x)/double(chart.w),fy,surfaceShape));draft.edit(Y,fy*127);}
+  else if(drag==102)pickPreview(x-viewport.x,y-viewport.y,false);
   else if(drag==101){draft.edit(XVar,originValue+(x-originX)*100./258);draft.edit(YVar,originVariation+(originY-y)*100./chart.h);}
   else if(dragField>=0)draft.edit(dragField,originValue+(originY-y)*(specs[dragField].high-specs[dragField].low)/160.);
   return true;
@@ -197,7 +207,7 @@ struct Editor:pm::ui::KeyEditor {
   if(draft.recipe[Action]&&in({492,360,136,34})){audition=true;return true;}
   if(!draft.recipe[Action]){
    for(int i=0;i<5;i++)if(in({442+i*62,251,59,28})){if(i<2)cameraMode=i;else if(i==4)resetCamera();else{cameraZoom=std::clamp(cameraZoom*(i==2?.8f:1.25f),.25f,4.f);invalidateCamera();}return true;}
-   if(in(viewport)){if(right)audition=true;else{drag=200+(control?2:shift?1:cameraMode);originX=x;originY=y;}return true;}
+   if(in(viewport)){if(button==2||control||shift){drag=200+(control?2:shift?1:cameraMode);originX=x;originY=y;}else if(pickPreview(x-viewport.x,y-viewport.y)){if(!right)drag=102;}return true;}
    if(in({936,229,140,22})){draft.edit(WithdrawOn,!draft.recipe[WithdrawOn]);return true;}
   for(int i=0;i<7;i++){auto r=mapTool(i);r.y=251;r.w=39;if(in(r)){if(i<3){draft.edit(Face,i);resetCamera();}else if(i<5)draft.edit(Shape,i-3);else if(i==5)audition=true;else surfaceShape=!surfaceShape;return true;}}
   if(in(chart)){if(right){audition=true;return true;}drag=pm::ui::shiftDialDrag?101:100;originX=x;originY=y;originValue=draft.recipe[XVar];originVariation=draft.recipe[YVar];if(drag==100)move(x,y,b,write);return true;}

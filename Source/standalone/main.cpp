@@ -233,23 +233,26 @@ int main(int argc,char** argv){
                 break;}
             case SDL_MOUSEBUTTONDOWN:{
                 int x=e.button.x,y=e.button.y;
+                pm::ui::DialModifiers modifiers(e.button.button==SDL_BUTTON_LEFT&&(SDL_GetModState()&KMOD_SHIFT));
                 if(!wk.keyEditor.open()&&e.button.button==1&&(SDL_GetModState()&KMOD_CTRL)){auto piano=wk.keyboardLayout();int key=piano.indexAt(x,y);if(key>=0){int a=piano.action(key);wk.keyEditor.choose(a<0?key:noteForAction(wk.a,a),a>=0&&a<5*slots(wk.a)?a/5:wk.bell);dirty=true;break;}}
                 if(wk.keyEditor.open()){
-                    pm::ui::DialModifiers modifiers(SDL_GetModState()&KMOD_SHIFT);
-                    wk.keyEditor.down(x,y,e.button.button==3,wk.input,wk.book(),write);
+                    wk.keyEditor.down(x,y,e.button.button==3,wk.input,wk.book(),write,SDL_GetModState()&KMOD_SHIFT,e.button.button,SDL_GetModState()&KMOD_CTRL);
                     if(wk.keyEditor.audition){synth.executionPreviews.push({wk.keyEditor.draft.part,wk.keyEditor.draft.recipe});wk.keyEditor.audition=false;}dirty=true;break;
                 }
-                if(e.button.button==3&&wk.pointPad.plotArea(wk.pointPad.open).contains(x,y)){synth.auditions.push(wk.strikes.hit(wk.bell,false));dirty=true;break;}
+                if(e.button.button==3&&wk.pointPad.plotArea(wk.pointPad.open).contains(x,y)){{auto stroke=wk.strikes.hit(wk.bell,false);if(wk.strikes.targets[stroke.action/5].local)synth.executionPreviews.push({stroke.action/5,wk.auditionRecipe(stroke)});else synth.auditions.push(stroke);}dirty=true;break;}
                 if(wk.stageControl(pose,x,y)){
                     if(ui::strikePanel.contains(x,y))threeD=true;
                     dirty=true;break;
                 }
                 if(!wk.picking&&ui::strikeButton.contains(x,y)){
                     threeD=true;
-                    synth.auditions.push(wk.strikes.hit(wk.bell,e.button.button==3));
+                    {auto stroke=wk.strikes.hit(wk.bell,e.button.button==3);if(wk.strikes.targets[stroke.action/5].local)synth.executionPreviews.push({stroke.action/5,wk.auditionRecipe(stroke)});else synth.auditions.push(stroke);}
                     active=-1;dirty=true;break;
                 }
-                if(wk.click(x,y,threeD,write,e.button.button==3)){active=-1;dirty=true;}
+                if(wk.click(x,y,threeD,write,e.button.button==3)){
+                    if(wk.pointPad.audition){wk.pointPad.audition=false;auto stroke=wk.strikes.hit(wk.bell,false);if(wk.strikes.targets[stroke.action/5].local)synth.executionPreviews.push({stroke.action/5,wk.auditionRecipe(stroke)});else synth.auditions.push(stroke);}
+                    active=-1;dirty=true;
+                }
                 else if(ui::vibration.contains(x,y)){pose.vibrate=!pose.vibrate;pose.vibration=0;dirty=true;}
                 else if(ui::model.contains(x,y)){threeD=!threeD;dirty=true;drag=false;}
                 else if(!threeD&&ui::stage.contains(x,y)){
@@ -277,7 +280,7 @@ int main(int argc,char** argv){
                     auto hit=wk.pick(pose,e.button.x,e.button.y);
                     if(hit.point.face){
                         auto stroke=wk.tap(hit,e.button.button==3);
-                        synth.auditions.push(stroke);active=-1;dirty=true;
+                        if(wk.strikes.targets[stroke.action/5].local)synth.executionPreviews.push({stroke.action/5,wk.auditionRecipe(stroke)});else synth.auditions.push(stroke);active=-1;dirty=true;
                     }
                 }
                 drag=false;knob=-1;wk.micDrag=-1;break;}

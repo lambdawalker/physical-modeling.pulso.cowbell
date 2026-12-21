@@ -10,14 +10,16 @@ struct StrikePanel {
     struct Target {
         Contact point{Areas::front,64,64};
         int velocity=112;
-        bool preview=false;
+        bool preview=false,local=false;
+        float spreadX=0,spreadY=0,rotation=0;int variationShape=0;
         int value(int field)const{return field==0?point.x:field==1?point.y:velocity;}
         void set(int field,float v){
+            if(field>=3){local=true;if(field==3)spreadX=std::clamp(v,0.f,100.f);else if(field==4)spreadY=std::clamp(v,0.f,100.f);else if(field==5)rotation=std::clamp(v,0.f,179.f);else if(field==6)variationShape=v!=0;else if(field==7)point.face=v<1?Areas::front:v<2?Areas::bend:Areas::side;preview=true;return;}
             int n=int(std::lround(std::clamp(v,field==2?1.f:0.f,127.f)));
             if(field==2)velocity=n;
             else{
                 (field==0?point.x:point.y)=static_cast<unsigned char>(n);
-                preview=true;
+                preview=local=true;
             }
         }
     } targets[maxSlots];
@@ -50,18 +52,8 @@ struct StrikePanel {
     }
     void paint(ui::Painter& g,int bell)const{
         using namespace ui;
-        const auto& t=targets[bell];
+        (void)bell;
         g.frame(strikePanel,surface,10);
-        for(auto r:{frontView,bendView,sideView}){
-            bool front=r.y==frontView.y,bend=r.y==bendView.y;
-            bool active=t.point.face==(front?Areas::front:bend?Areas::bend:Areas::side);
-            g.frame(r,active?teal:raised,5);auto color=active?ink:sand;int x=r.cx(),y=r.cy();
-            if(front){g.arc(x,y,7,0,6.283185307179586,color,2);g.arc(x,y,2,0,6.283185307179586,color,2);}
-            else if(bend){g.line(x-7,y+6,x-2,y-2,color,2);g.line(x-2,y-2,x+7,y-5,color,2);g.line(x+3,y-8,x+7,y-5,color,2);g.line(x+7,y-5,x+5,y-1,color,2);}
-            else {g.line(x-8,y,x+3,y,color,2);g.line(x,y-4,x+4,y,color,2);g.line(x+4,y,x,y+4,color,2);g.line(x+7,y-7,x+7,y+7,color,2);}
-        }
-        g.frame(strikeButton,raised,6,amber);
-        int x=strikeButton.cx(),y=strikeButton.cy();
-        g.line(x-7,y+8,x+3,y-3,amber,3);g.line(x-2,y-7,x+7,y+1,amber,3);g.line(x+1,y-10,x+10,y-2,amber,3);g.line(x-2,y-7,x+1,y-10,amber,2);g.line(x+7,y+1,x+10,y-2,amber,2);
+
     }
 };

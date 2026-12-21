@@ -2,6 +2,7 @@
 #include <array>
 #include <cassert>
 #include <cstring>
+#include <memory>
 #include "vendor/pulso/common/include/pm/ui/storage.hpp"
 #include "Art.hpp"
 // No native drag or display is needed to exercise the shared input mapping.
@@ -134,7 +135,10 @@ static void checkStrikePanel(){
     }
     auto anchor=panel.targets[1].point;
     {pm::ui::DialModifiers shift(true);auto map=w.pointPad.plotArea(false);w.editPoint(map.cx(),map.cy(),true,false,assign);w.editPoint(map.cx()+20,map.cy()-15,false,false,assign);w.pointPad.drag=-1;}
-    assert(panel.targets[1].point==anchor&&w.a[Depths::id(TargetX,1)]>0&&w.a[Depths::id(TargetY,1)]>0);
+    assert(panel.targets[1].point==anchor&&panel.targets[1].spreadX>0&&panel.targets[1].spreadY>0&&writes==0);
+    panel.targets[1].set(5,47);panel.targets[1].set(6,1);auto q=w.auditionRecipe(panel.hit(1,false));assert(q[foundry::execution::XVar]>0&&q[foundry::execution::YVar]>0&&q[foundry::execution::AreaAngle]==47&&q[foundry::execution::Shape]==1);
+    auto sound=[&](foundry::execution::Recipe recipe){auto engine=std::make_unique<Engine>();engine->voices[1].configure(48000);engine->execute(1,recipe,-1,112./127.,48000);std::vector<double> result;for(int i=0;i<1000;i++)result.push_back(engine->voices[1].tick(48000,1));return result;};
+    auto varied=sound(q);q.set(foundry::execution::XVar,0);q.set(foundry::execution::YVar,0);assert(varied!=sound(q));
     auto expand=SurfacePad::tool(2);assert(w.click(expand.cx(),expand.cy(),true,assign)&&w.pointPad.open);
     auto close=SurfacePad::close;assert(w.click(close.cx(),close.cy(),true,assign)&&!w.pointPad.open);
 }
@@ -257,6 +261,16 @@ int main(){
     Workshop w;
     w.a[slotsId]=maxSlots;
     w.bell=2;
+    // Capsule clearance is literal centimetres, using the same shell envelope
+    // as acoustic radiation. The bell's default axis faces its front wall.
+    for(float cm:{3.f,30.f,150.f}){
+        w.a[baseFor(2)+32]=cm;foundry::Pose pose;w.shape(pose,2);
+        const auto size=shellSize(w.values());assert(pose.pickup[0].active);
+        assert(std::abs(pose.pickup[0].position.z*9.5-(size.depth+2*size.wall)/20-cm)<.001);
+        assert(std::abs(pose.pickup[0].position.x)<1.e-6&&std::abs(pose.pickup[0].position.y)<1.e-6);
+        assert(!pose.pickup[1].active);
+    }
+    w.a[baseFor(2)+32]=30;
     auto click=[&](int x,int y){return w.click(x,y,true,[&](int i,float v){
         assert(i==baseFor(2)+6);w.a[i]=v;
     });};

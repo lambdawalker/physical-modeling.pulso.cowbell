@@ -5,6 +5,7 @@ import {createCCAssignment} from './cc-assignment.js';
 import {createKnob,knobGroups} from './knob.js';
 import pairs from './knob-pairs.js';
 import {icon} from './product-icons.js';
+import {mountSurfacePad} from './surface-pad.js';
 import {cameraMemory} from './product-camera.js';
 import {mountKeyConfig} from './product-key-config.js';
 import {visibleParameters} from './parameter-ui.js';
@@ -143,7 +144,7 @@ export default async function mountFoundry(plugin,root,options={}){
  on(document,'keydown',e=>{
   if(e.defaultPrevented||e.isComposing||root.querySelector('dialog[open]'))return;
   const editing=e.target.closest?.('input,textarea,select,[contenteditable=true]');
-  if(e.key==='Escape'&&d('.aim-settings').open)return;
+  if(e.key==='Escape'&&!dock.querySelector('.surface-popover').hidden)return;
   if(e.key==='Escape'&&(e.target===search||searchHover||search.value)&&(!editing||e.target===search)){e.preventDefault();search.value='';draw();return;}
   if(!searchHover||editing||e.ctrlKey||e.altKey||e.metaKey||e.key.length!==1)return;
   e.preventDefault();search.focus({preventScroll:true});search.value+=e.key;draw();
@@ -157,81 +158,16 @@ export default async function mountFoundry(plugin,root,options={}){
 
  // Move the same performance dock between layouts; never remount the engine.
  const dock=document.createElement('section');dock.className='gesture-dock';dock.setAttribute('aria-label','Selected bell performance');
- dock.innerHTML=`<div class="dock-modes">${[['Front',1],['Bend',3],['Side',2]].map(([name,face])=>`<button data-face="${face}" aria-label="${name}" title="${name}">${icon(name)}</button>`).join('')}<button class="strike" aria-label="Strike" title="Strike">${icon('Strike')}</button></div><div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Audition surface <select class="aim-face" tabindex="-1" aria-hidden="true"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Drag to move; Shift-drag adjusts X/Y variation. Arrow keys move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape" tabindex="-1" aria-hidden="true"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="variation-popover" role="dialog" aria-label="Position variation"><header><strong>Position variation</strong><button class="close-variation" aria-label="Close position variation">×</button></header><div class="aim-depths"></div></div></details><div class="shape-buttons"><button data-shape="0" aria-label="Ellipse shape" title="Ellipse shape">${icon('Ellipse shape')}</button><button data-shape="1" aria-label="Rectangle shape" title="Rectangle shape">${icon('Rectangle shape')}</button><button class="variation-settings" aria-label="Position variation" title="Position variation">${icon('Crosshair shape')}</button></div></div>`;
- const d=selector=>dock.querySelector(selector);
- const shapeColumn=d('.shape-buttons');dock.prepend(shapeColumn);
- const shapeView=document.createElement('button');shapeView.className='surface-shape';shapeView.setAttribute('aria-label','Show actual audition surface');shapeView.setAttribute('aria-pressed','false');shapeView.title='Show actual hitting surface';shapeView.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3h8l5 18H3Z"/><path d="M12 6v12M7 15h10" stroke-dasharray="2 2"/></svg>';shapeColumn.append(shapeView);
- let shapedAim=false;
- const dockSize=new ResizeObserver(()=>{const height=d('.aim-pad').getBoundingClientRect().height;if(height>0)dock.style.setProperty('--aim-height',height+'px');});dockSize.observe(d('.aim-pad'));abort.signal.addEventListener('abort',()=>dockSize.disconnect(),{once:true});
- d('.aim-pad').insertAdjacentHTML('afterbegin','<svg class="aim-surface" viewBox="0 0 254 254" preserveAspectRatio="none" aria-hidden="true"><polygon class="aim-outline"/><path class="aim-grid"/><path class="aim-spread"/></svg>');
- const surfaceSpan=y=>{const data=layout.surfaceMap;if(!data)return 1;let i=0;while(i<5&&y<data.rows[i+1])i++;const t=(data.rows[i]-clamp(y,0,1))/(data.rows[i]-data.rows[i+1]);return data.spans[i]+(data.spans[i+1]-data.spans[i])*t;};
- const surfacePoint=(x,y)=>{y=clamp(y,0,1);return [254*(.5+(clamp(x,0,1)-.5)*(shapedAim?surfaceSpan(y):1)),254*(1-y)];};
- on(shapeView,'click',()=>{shapedAim=!shapedAim;shapeView.setAttribute('aria-pressed',String(shapedAim));updateDock();});
-
- for(const b of dock.querySelectorAll('[data-face]'))on(b,'click',()=>action(6,Number(b.dataset.face)));
- for(const b of dock.querySelectorAll('[data-shape]'))on(b,'click',()=>set(String(layout.shape),Number(b.dataset.shape)));
- const variationButton=d('.variation-settings');variationButton.setAttribute('aria-expanded','false');
- function closeVariation(focus=false){d('.aim-settings').open=false;variationButton.setAttribute('aria-expanded','false');if(focus)variationButton.focus({preventScroll:true});}
- on(variationButton,'click',()=>{
-  if(d('.aim-settings').open){closeVariation();return;}
-  d('.aim-settings').open=true;variationButton.setAttribute('aria-expanded','true');
-  const pop=d('.variation-popover'),anchor=variationButton.getBoundingClientRect(),r=pop.getBoundingClientRect();
-  pop.style.left=clamp(anchor.right-r.width,8,Math.max(8,innerWidth-r.width-8))+'px';pop.style.top=clamp(anchor.top-r.height-8,8,Math.max(8,innerHeight-r.height-8))+'px';d('.close-variation').focus({preventScroll:true});
- });
- on(d('.close-variation'),'click',()=>closeVariation(true));
- on(document,'pointerdown',e=>{if(d('.aim-settings').open&&!e.target.closest('dialog')&&!d('.variation-popover').contains(e.target)&&!variationButton.contains(e.target))closeVariation();},{capture:true});
- on(document,'keydown',e=>{if(e.key==='Escape'&&d('.aim-settings').open&&!root.querySelector('dialog[open]')){e.preventDefault();closeVariation(true);}},{capture:true});
- on(window,'resize',()=>closeVariation());
- // Camera and keyboard utility menus also dismiss on outside click / Escape.
+ dock.innerHTML='<div class="main-surface"></div>';
+ const aim=mountSurfacePad(dock.firstElementChild,{get:()=>({x:layout?.x,y:layout?.y,face:layout?.face,surfaces:layout?.surfaces||[],spreadX:layout?.spreadX||0,spreadY:layout?.spreadY||0,rotation:layout?.rotation||0,variationShape:layout?.variationShape||0}),position:(x,y)=>action(4,x,y),surface:id=>action(6,id),variation:(x,y)=>action(15,x,y),rotation:v=>action(16,v),variationShape:v=>action(17,v),audition:()=>action(7)});
+ function placeDock(){(portrait.matches?$('.portrait-dock-host'):$('.landscape-dock-host')).append(dock);}
+ function buildDock(){aim.update();}
+ function updateDock(){aim.update();if(document.activeElement!==$('.velocity'))$('.velocity').value=layout.velocity;}
+ on($('.velocity'),'change',e=>action(5,Number(e.target.value)));
  for(const details of root.querySelectorAll('.camera-settings,.piano-bar details')){
   on(document,'pointerdown',e=>{if(details.open&&!details.contains(e.target))details.open=false;});
   on(details,'keydown',e=>{if(e.key==='Escape'){e.preventDefault();details.open=false;details.querySelector('summary').focus();}});
  }
- function placeDock(){(portrait.matches?$('.portrait-dock-host'):$('.landscape-dock-host')).append(dock);}
- function buildDock(){
-  cancelWidgets(dockWidgets);d('.gesture-knobs').replaceChildren();
-  d('.aim-depths').replaceChildren();
-  for(const [title,id]of [['X variation',layout.xDepth],['Y variation',layout.yDepth],['Velocity variation',layout.velocityDepth]]){
-   const card=knob(id,dockWidgets);card.querySelector('.knob-title').textContent=title;d('.aim-depths').append(card);
-  }
- }
- function updateDock(){
-  for(const b of dock.querySelectorAll('[data-face]'))b.setAttribute('aria-pressed',String(Number(b.dataset.face)===layout.face));
-  for(const b of dock.querySelectorAll('[data-shape]'))b.setAttribute('aria-pressed',String(Number(b.dataset.shape)===Number(values[layout.shape]||0)));
-  for(const [selector,value]of [['.aim-x',layout.x],['.aim-y',layout.y],['.aim-face',layout.face],['.aim-shape',values[layout.shape]??0],['.gesture-name',values[layout.gesture]??0]]){const el=d(selector);if(el&&document.activeElement!==el)el.value=value;}
-  if(document.activeElement!==$('.velocity'))$('.velocity').value=layout.velocity;
-  const point=surfacePoint(layout.x/127,layout.y/127);d('.aim-point').style.left=`${point[0]/254*100}%`;d('.aim-point').style.top=`${point[1]/254*100}%`;
-  const ys=layout.surfaceMap?.rows||[1,0],outline=[...ys.map(y=>surfacePoint(0,y)),...ys.slice().reverse().map(y=>surfacePoint(1,y))];d('.aim-outline').setAttribute('points',outline.map(p=>p.join(',')).join(' '));
-  const grid=[];for(let i=1;i<4;i++){grid.push('M'+surfacePoint(0,i/4)+'L'+surfacePoint(1,i/4));grid.push(ys.map((y,j)=>(j?'L':'M')+surfacePoint(i/4,y)).join(''));}d('.aim-grid').setAttribute('d',grid.join(''));
-  const variation=[];for(let i=0;i<=64;i++){const t=i*Math.PI/32;let x=Math.cos(t),y=Math.sin(t);if(Number(values[layout.shape])){const n=Math.max(Math.abs(x),Math.abs(y));x/=n;y/=n;}variation.push((i?'L':'M')+surfacePoint(layout.x/127+x*(values[layout.xDepth]||0)/100,layout.y/127+y*(values[layout.yDepth]||0)/100));}d('.aim-spread').setAttribute('d',variation.join('')+'Z');
-  d('.aim-pad').classList.toggle('surface-shaped',shapedAim);
-  d('.aim-pad').setAttribute('aria-label',`Strike position X ${layout.x}, Y ${layout.y}. Drag to move; Shift-drag adjusts X/Y variation. Arrow keys move; Shift moves faster.`);
- }
- on(d('.aim-face'),'change',e=>action(6,Number(e.target.value)));on(d('.aim-shape'),'change',e=>set(String(layout.shape),Number(e.target.value)));
- for(const selector of ['.aim-x','.aim-y'])on(d(selector),'change',()=>action(4,Number(d('.aim-x').value),Number(d('.aim-y').value)));
- on($('.velocity'),'change',e=>action(5,Number(e.target.value)));on(d('.strike'),'click',e=>action(7,Number(e.shiftKey)));
- let aimPointer=null;
- const endAim=()=>{aimPointer=null;d('.aim-pad').classList.remove('adjusting-variation');};
- const moveAim=e=>{
-  const drag=aimPointer;
-  if(drag?.variation){
-   // Latch the modifier and parameter IDs for the whole gesture, like the knobs.
-   set(drag.xId,drag.x+(e.clientX-drag.startX)/drag.width*100);
-   set(drag.yId,drag.y+(drag.startY-e.clientY)/drag.height*100);
-   updateDock();
-  }else{const r=d('.aim-pad').getBoundingClientRect(),y=clamp(1-(e.clientY-r.top)/r.height,0,1),x=clamp(.5+((e.clientX-r.left)/r.width-.5)/(shapedAim?surfaceSpan(y):1),0,1);action(4,x*127,y*127);}
- };
- on(d('.aim-pad'),'contextmenu',e=>{e.preventDefault();action(7);});
- on(d('.aim-pad'),'pointerdown',e=>{
-  if(e.button||aimPointer!==null)return;e.preventDefault();
-  const r=d('.aim-pad').getBoundingClientRect();
-  aimPointer={id:e.pointerId,variation:e.shiftKey,startX:e.clientX,startY:e.clientY,width:r.width,height:r.height,xId:String(layout.xDepth),yId:String(layout.yDepth),x:values[layout.xDepth]||0,y:values[layout.yDepth]||0};
-  d('.aim-pad').classList.toggle('adjusting-variation',e.shiftKey);d('.aim-pad').setPointerCapture(e.pointerId);d('.aim-pad').focus({preventScroll:true});
-  if(!e.shiftKey)moveAim(e);
- });
- on(d('.aim-pad'),'pointermove',e=>{if(e.pointerId===aimPointer?.id)moveAim(e);});
- for(const type of ['pointerup','pointercancel','lostpointercapture'])on(d('.aim-pad'),type,endAim);
- on(d('.aim-pad'),'keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const step=e.shiftKey?8:1;action(4,layout.x+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),layout.y+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0));});
 
  let catalog={};
  function receive(next){
@@ -285,6 +221,6 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  splitter('.width-divider','width',30,65,2,e=>e.clientX/$('.foundry-workspace').clientWidth*100);splitter('.height-divider','height',280,700,20,e=>e.clientY);
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
- on(window,'blur',()=>{endAim();keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
- return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
+ on(window,'blur',()=>{keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
+ return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();aim.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
 }

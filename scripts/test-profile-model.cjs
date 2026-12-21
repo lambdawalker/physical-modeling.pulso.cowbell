@@ -1,7 +1,8 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync(__dirname+'/../web/product-profile.html','utf8');
-const scripts=[...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)].filter(m=>!m[1].includes('application/json')).map(m=>m[2]);
-scripts.forEach((s,i)=>new vm.Script(s,{filename:'inline-'+i+'.js'}));
+const blocks=[...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)].filter(m=>!m[1].includes('application/json'));
+const scripts=blocks.map(m=>m[2]);
+blocks.forEach((m,i)=>{if(/type=["']module["']/.test(m[1]))require('node:child_process').execFileSync(process.execPath,['--input-type=module','--check'],{input:m[2]});else new vm.Script(m[2],{filename:'inline-'+i+'.js'});});
 const context=vm.createContext({});vm.runInContext(scripts[0],context);
 const run=code=>vm.runInContext(code,context),copy=x=>JSON.parse(JSON.stringify(x));
 const model=()=>run('createProfileModel()');

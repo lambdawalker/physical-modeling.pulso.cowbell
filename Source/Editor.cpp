@@ -5,6 +5,10 @@
 // Panel.hpp is included inside DPF below. Declare the shared pm namespaces globally.
 #include "vendor/pulso/common/include/pm/midi/file.hpp"
 #include "vendor/pulso/common/include/pm/ui/piano.hpp"
+#include "vendor/pulso/common/include/pm/ui/surface_pad.hpp"
+#ifdef PULSO_BROWSER_UI
+#include "surface-map.hpp"
+#endif
 #include <vector>
 #ifdef FOUNDRY_PORTABLE_UI
 #include "Art.hpp"
@@ -297,8 +301,8 @@ class Editor final : public UI {
     }
     void audition(SurfaceStrike stroke){
         values=wk.values();active=-1;preview();
-        char word[16];snprintf(word,sizeof word,"%u",stroke.pack());
-        setState("surfaceStrike",word);
+        if(wk.strikes.targets[stroke.action/5].local){auto q=wk.auditionRecipe(stroke);std::string data=std::to_string(stroke.action/5);for(int f=0;f<foundry::execution::Fields;f++)data+=" "+std::to_string(q[f]);setState("executionPreview",data.c_str());}
+        else{char word[16];snprintf(word,sizeof word,"%u",stroke.pack());setState("surfaceStrike",word);}
         wk.contacts[wk.bell]=stroke.point;
         animate(stroke.action%5,stroke.velocity);
     }
@@ -355,6 +359,7 @@ class Editor final : public UI {
             audition(wk.strikes.hit(wk.bell,e.button==kMouseButtonRight));return true;
         }
         if(wk.click(x,y,threeD,write,e.button==kMouseButtonRight)){
+            if(wk.pointPad.audition){wk.pointPad.audition=false;audition(wk.strikes.hit(wk.bell,false));}
             values=wk.values();active=-1;pose.hit=pose.flash=pose.wavePower=pose.vibration=0;
             preview();repaint();return true;
         }

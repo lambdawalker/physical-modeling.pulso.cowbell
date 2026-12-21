@@ -45,7 +45,7 @@ module.exports=async function studio(page){
  await screenshot('outputs-desktop');
  await panel.getByRole('tab',{name:'Inspect',exact:true}).click();
  const spectrum=panel.getByRole('button',{name:'Spectrum',exact:true});if(await spectrum.getAttribute('aria-pressed')!=='true')await spectrum.click();
- await page.getByRole('button',{name:'Strike',exact:true}).click();
+ await page.locator('.gesture-dock').getByRole('button',{name:'Audition',exact:true}).click();
  await page.waitForFunction(()=>Number(document.querySelector('.studio-spectrum')?.dataset.level)>0.05&&Number(document.querySelector('.studio-peak')?.dataset.hz)>30);
  assert((await panel.locator('.spectrum-bars rect').evaluateAll(bars=>bars.filter(b=>Number(b.getAttribute('height'))>1).length))>1,'Live audio drives multiple spectrum bands');
  await screenshot('spectrum-desktop');
