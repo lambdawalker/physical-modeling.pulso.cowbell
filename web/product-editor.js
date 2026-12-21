@@ -135,6 +135,7 @@ export default async function mountFoundry(plugin,root,options={}){
  const shapeColumn=d('.shape-buttons');dock.prepend(shapeColumn);
  const shapeView=document.createElement('button');shapeView.className='surface-shape';shapeView.setAttribute('aria-label','Show actual audition surface');shapeView.setAttribute('aria-pressed','false');shapeView.title='Show actual hitting surface';shapeView.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3h8l5 18H3Z"/><path d="M12 6v12M7 15h10" stroke-dasharray="2 2"/></svg>';shapeColumn.append(shapeView);
  let shapedAim=false;
+ const dockSize=new ResizeObserver(()=>{const height=d('.aim-pad').getBoundingClientRect().height;if(height>0)dock.style.setProperty('--aim-height',height+'px');});dockSize.observe(d('.aim-pad'));abort.signal.addEventListener('abort',()=>dockSize.disconnect(),{once:true});
  d('.aim-pad').insertAdjacentHTML('afterbegin','<svg class="aim-surface" viewBox="0 0 254 254" preserveAspectRatio="none" aria-hidden="true"><polygon class="aim-outline"/><path class="aim-grid"/><path class="aim-spread"/></svg>');
  const surfaceSpan=y=>{const data=layout.surfaceMap;if(!data)return 1;let i=0;while(i<5&&y<data.rows[i+1])i++;const t=(data.rows[i]-clamp(y,0,1))/(data.rows[i]-data.rows[i+1]);return data.spans[i]+(data.spans[i+1]-data.spans[i])*t;};
  const surfacePoint=(x,y)=>{y=clamp(y,0,1);return [254*(.5+(clamp(x,0,1)-.5)*(shapedAim?surfaceSpan(y):1)),254*(1-y)];};

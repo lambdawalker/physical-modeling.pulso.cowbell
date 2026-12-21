@@ -72,7 +72,7 @@ const server=http.createServer((req,res)=>{
    const portrait=width<=900&&height>width;
    await page.waitForFunction(portrait=>!!document.querySelector('.portrait-dock-host .gesture-dock')===portrait,portrait);
    const pad=await page.locator('.aim-pad').boundingBox(),shapes=await page.locator('.shape-buttons').boundingBox();
-   assert(Math.abs(pad.y-shapes.y)<1&&Math.abs(pad.y+pad.height-shapes.y-shapes.height)<1,'Shape buttons align with the map top and bottom');
+   assert(Math.abs(pad.y-shapes.y)<1&&Math.abs(pad.y+pad.height-shapes.y-shapes.height)<1,`Shape buttons align with the map top and bottom at ${width}x${height}: ${JSON.stringify({pad,shapes})}`);
    assert.equal(await page.locator('.gesture-knobs .knob').count(),0,'Audition map has no retired gesture or grip knobs');
    assert(Math.abs(pad.width-pad.height)<1,'Audition map remains square');
    const dock=await page.locator('.gesture-dock').boundingBox();assert(pad.x>=dock.x&&shapes.x+shapes.width<=dock.x+dock.width+1,'Map and shape buttons fit inside the dock');

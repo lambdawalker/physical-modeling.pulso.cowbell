@@ -10,7 +10,7 @@ namespace foundry::execution {
 struct Editor:pm::ui::KeyEditor {
  mutable Draft draft;
  bool audition=false,confirmClose=false,surfaceShape=false;
- float cameraYaw=.22f,cameraPitch=-.12f,cameraZoom=1,cameraX=0,cameraY=0;int cameraMode=0,sceneRevision=0;
+ float cameraYaw=.22f,cameraPitch=-.12f,cameraZoom=1,cameraX=0,cameraY=0;int cameraMode=0,sceneRevision=0,cameraNote=-1;
  std::vector<foundry::Vertex> previewVertices;float fitWidth=310,fitHeight=184;
  static constexpr pm::ui::Rect chart{42,289,258,184},viewport{442,289,310,184};
  void invalidateCamera(){previewRevision=-1;sceneRevision++;}
@@ -25,7 +25,7 @@ struct Editor:pm::ui::KeyEditor {
  static constexpr pm::ui::Rect gripSwitch{290,514,32,18};
  static constexpr pm::ui::Rect mapTool(int i){return {42+i*45,226,40,30};}
  static constexpr pm::ui::Rect selectBox(int field){
-  if(field==ReleaseCurve)return {842,610,208,27};if(field==CloseCurve)return {842,555,208,27};if(field==VelocitySource)return {846,229,84,22};return {};
+  if(field==ReleaseCurve)return {842,610,208,27};if(field==CloseCurve)return {842,555,208,27};if(field==VelocitySource)return {860,229,70,22};return {};
  }
  inline static constexpr int editable[]={X,Y,AreaAngle,foundry::execution::Velocity,ContactPoint,Angle,MotionSpeed,MotionDirection,FollowThrough,WithdrawDelay,WithdrawAcceleration,Grip,CloseDelay,CloseTime,ReleaseDelay,Release,GripRemaining,GripX,GripY,GripArea};
  static constexpr pm::ui::Rect knob(int f){
@@ -38,7 +38,7 @@ struct Editor:pm::ui::KeyEditor {
  }
  void ensure(Book b)const{if(open()&&draft.note!=note)draft.load(b,note,preferred);}
  pm::play::Route selection(Book b)const{ensure(b);return {draft.part,draft.profile};}
- void choose(int n,int d){pm::ui::KeyEditor::choose(n,d);draft.note=-1;confirmClose=false;nameEditing=-1;showAffected=false;resetCamera();}
+ void choose(int n,int d){pm::ui::KeyEditor::choose(n,d);draft.note=-1;confirmClose=false;nameEditing=-1;showAffected=false;cameraNote=-1;}
  pm::play::Profile point(Book b)const{ensure(b);auto p=b.read({draft.part,draft.profile});auto& q=draft.recipe;
   p.v[pm::play::X]=q[X];p.v[pm::play::Y]=q[Y];p.v[pm::play::SpreadX]=std::lround(q[XVar]*1.27);p.v[pm::play::SpreadY]=std::lround(q[YVar]*1.27);p.v[pm::play::Rotation]=q[AreaAngle];p.v[pm::play::Shape]=q[Shape];p.v[pm::play::Face]=q[Face];return p;
  }
@@ -67,9 +67,11 @@ struct Editor:pm::ui::KeyEditor {
   if(!q[Action]){
    g.frame({30,218,736,280},surface);g.text(42,242,"Strike position",paper,title);
    constexpr const char* tools[]={"Front","Bend","Side","( )","[ ]","Hit","Shape"};
-   for(int i=0;i<7;i++){auto r=mapTool(i);r.y=251;r.w=39;g.button(r,tools[i],i<3?q[Face]==i:i<5?q[Shape]==i-3:i==6&&surfaceShape);}
+   for(int i=0;i<7;i++){auto r=mapTool(i);r.y=251;r.w=39;g.button(r,i==6?"":tools[i],i<3?q[Face]==i:i<5?q[Shape]==i-3:i==6&&surfaceShape);
+    if(i==6){auto color=surfaceShape?ink:teal;g.line(r.x+14,r.y+6,r.x+25,r.y+6,color,2);g.line(r.x+25,r.y+6,r.x+32,r.y+24,color,2);g.line(r.x+32,r.y+24,r.x+7,r.y+24,color,2);g.line(r.x+7,r.y+24,r.x+14,r.y+6,color,2);g.line(r.cx(),r.y+9,r.cx(),r.y+21,color);}}
+
    auto project=[&](double x,double y){return std::pair{chart.x+int(chart.w*SurfaceMap::project(q[Face],std::clamp(x,0.,1.),std::clamp(y,0.,1.),surfaceShape)),chart.y+int(chart.h*(1-std::clamp(y,0.,1.)))};};
-   g.frame(chart,well,6);
+   if(!surfaceShape)g.frame(chart,well,6);else for(int row=0;row<chart.h;row++){double y=1-row/double(chart.h);auto a=project(0,y),b=project(1,y);g.line(a.first,a.second,b.first,b.second,well);}
    for(int i=0;i<=4;i++){double y=i/4.;auto a=project(0,y),b=project(1,y);g.line(a.first,a.second,b.first,b.second,edge);}
    for(int j=0;j<=4;j++)for(int i=0;i<6;i++){auto a=project(j/4.,SurfaceMap::height[i]),b=project(j/4.,SurfaceMap::height[i+1]);g.line(a.first,a.second,b.first,b.second,edge);}
    auto anchor=project(q[X]/127.,q[Y]/127.);double a=q[AreaAngle]*.01745329252;
@@ -85,12 +87,13 @@ struct Editor:pm::ui::KeyEditor {
   }else{g.frame({30,218,1060,280},surface);g.center({30,290,1060,40},"Choke closes the hand on the ringing bell. No new strike.",paper,title);g.button({492,360,136,34},"Preview choke");}
    g.frame({30,504,1060,226},surface);g.text(42,530,"Grip controls",paper,title);g.text(205,530,"Release",paper,title);
    g.fill(gripSwitch,q[ReleaseOn]?teal:edge,9);g.fill({gripSwitch.x+(q[ReleaseOn]?16:2),gripSwitch.y+2,14,14},q[ReleaseOn]?ink:muted,7);
-   g.button({350,511,116,26},"Close hand",q[CloseOn]);g.right(1072,530,"Bell-hand contact",muted);
+   g.text(350,530,"Close hand",paper,title);g.fill({470,514,32,18},q[CloseOn]?teal:edge,9);g.fill({q[CloseOn]?486:472,516,14,14},q[CloseOn]?ink:muted,7);g.right(1072,530,"Bell-hand contact",muted);
    for(int f:editable)if(visible(f)){
     auto r=knob(f);const char* labelText=specs[f].label;
     if(f==ContactPoint){g.center({r.x,r.y-5,r.w,14},"Mallet contact",paper,tiny);g.center({r.x,r.y+6,r.w,14},"point",paper,tiny);}
+    else if(f==WithdrawAcceleration){g.center({r.x,r.y-5,r.w,14},"Withdrawal",paper,tiny);g.center({r.x,r.y+6,r.w,14},"acceleration",paper,tiny);}
     else g.center({r.x,r.y,r.w,20},labelText,q.enabled(f)?paper:muted,r.w<111?tiny:smallBold);
-    auto d=dial(f);auto readout=d.value;const auto label=Recipe::choice(f,q[f]);if(label)d.value={};d.paint(g,input,entryTag+f,q[f],specs[f].low,specs[f].high,{specs[f].unit},-1,q.enabled(f)?amber:muted);if(label)g.center(readout,label,amber,tiny);
+    auto d=dial(f);auto readout=d.value;const auto label=f==foundry::execution::Velocity&&!q[VelocitySource]?"Incoming":Recipe::choice(f,q[f]);if(label)d.value={};d.paint(g,input,entryTag+f,q[f],specs[f].low,specs[f].high,{specs[f].unit},-1,q.enabled(f)?amber:muted);if(label)g.center(readout,label,amber,tiny);
     if(int v=specs[f].variation;v>=0)dial(f,true).paint(g,input,entryTag+v,q[v],0,100,{"%"});
    }
    for(int f:{CloseCurve,ReleaseCurve}){auto box=selectBox(f);g.text(box.x,box.y-5,specs[f].label,sand);g.button(box,Recipe::choice(f,q[f]));}
@@ -103,7 +106,7 @@ struct Editor:pm::ui::KeyEditor {
   g.text(42,758,draft.error.empty()?(confirmClose?"Discard unsaved changes? Click Discard or keep editing.":"Ctrl-click a piano key to configure it."):draft.error.c_str(),draft.error.empty()?muted:amber);
  }
  void preparePreview(foundry::Pose pose,Book b){
-  ensure(b);
+  ensure(b);if(cameraNote!=note){resetCamera();cameraNote=note;}
   using namespace pm::ui;using namespace theme;
   const auto r=viewport;
   if(!draft.recipe[Action]){
@@ -119,6 +122,14 @@ struct Editor:pm::ui::KeyEditor {
     fitWidth=(maxX-minX)*scale;fitHeight=(maxY-minY)*scale;
     previewPixels.assign(r.w*r.h,0x0d1519);previewDepth.assign(r.w*r.h,1e9f);
     for(auto& v:mesh.triangles){v.x=r.w*.5f+(v.x-cx)*scale*cameraZoom+cameraX;v.y=r.h*.5f-(v.y-cy)*scale*cameraZoom+cameraY;}
+    // Depth-tested variation outline follows the same playable mesh as X/Y.
+    foundry::Wall wall(0,pose,faces[q[Face]]);foundry::Vertex previous{};
+    const double angle=q[AreaAngle]*.01745329252;
+    for(int i=0;i<=64;i++){double a=i*6.283185307/64,u=std::cos(a),v=std::sin(a);if(q[Shape]){double scale=std::max(std::abs(u),std::abs(v));u/=scale;v/=scale;}
+     double dx=u*q[XVar]*.01,dy=v*q[YVar]*.01;
+     auto current=wall.at(mesh.triangles,q[X]/127.+dx*std::cos(angle)-dy*std::sin(angle),q[Y]/127.+dx*std::sin(angle)+dy*std::cos(angle));current.z-=.0004f;current.color=0xffcde244;
+     if(i&&i%2){float dx=current.x-previous.x,dy=current.y-previous.y,length=std::hypot(dx,dy);if(length>.01f){dx*=.8f/length;dy*=.8f/length;auto a=previous,b=previous,c=current,d=current;a.x-=dy;a.y+=dx;b.x+=dy;b.y-=dx;c.x+=dy;c.y-=dx;d.x-=dy;d.y+=dx;mesh.triangles.insert(mesh.triangles.end(),{a,b,c,a,c,d});}}previous=current;
+    }
     previewVertices=mesh.triangles;sceneRevision++;
     for(unsigned i=0;i<mesh.triangles.size();i+=3){auto a=mesh.triangles[i],b=mesh.triangles[i+1],c=mesh.triangles[i+2];
      float det=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);if(std::abs(det)<.001f)continue;
@@ -191,7 +202,7 @@ struct Editor:pm::ui::KeyEditor {
   for(int i=0;i<7;i++){auto r=mapTool(i);r.y=251;r.w=39;if(in(r)){if(i<3){draft.edit(Face,i);resetCamera();}else if(i<5)draft.edit(Shape,i-3);else if(i==5)audition=true;else surfaceShape=!surfaceShape;return true;}}
   if(in(chart)){if(right){audition=true;return true;}drag=pm::ui::shiftDialDrag?101:100;originX=x;originY=y;originValue=draft.recipe[XVar];originVariation=draft.recipe[YVar];if(drag==100)move(x,y,b,write);return true;}
   }
-  if(in({350,511,116,26})){draft.edit(CloseOn,!draft.recipe[CloseOn]);return true;}
+  if(in({350,511,155,26})){draft.edit(CloseOn,!draft.recipe[CloseOn]);return true;}
   if(in({205,511,122,24})){draft.edit(ReleaseOn,!draft.recipe[ReleaseOn]);return true;}
   for(int f:{ReleaseCurve,CloseCurve,VelocitySource})if(in(selectBox(f))&&draft.recipe.enabled(f)){draft.edit(f,(draft.recipe[f]+(right?specs[f].high:1))%(specs[f].high+1));return true;}
   for(int f:editable)if(visible(f))for(bool outer:{true,false}){
