@@ -33,6 +33,7 @@ export function mountStudio(host,{info,get,set,knob,clearKnobs,action,choose,req
  }
  function render(){
   abort.abort();abort=new AbortController();clearKnobs();host.replaceChildren();if(!schema||!active)return;
+  signature=JSON.stringify([slot,count,section,!!schema]);
   const header=element('header','studio-header'),title=element('h2','',`STUDIO / ${String(slot+1).padStart(2,'0')}`),tools=row();
   for(const [name,parameter]of [['Level match',schema.match],['Bypass FX',schema.bypass]]){const b=button(name,()=>set(parameter,get(parameter)?0:1));b.dataset.toggle=parameter;b.setAttribute('aria-pressed',String(!!get(parameter)));tools.append(b);}
   tools.append(button('Close',()=>choose('All'),'studio-close'));header.append(title,tools);host.append(header);
@@ -63,7 +64,7 @@ export function mountStudio(host,{info,get,set,knob,clearKnobs,action,choose,req
    room.append(ir,dialId(schema.roomLevel,'Room level'));content.append(room,note('The B microphone becomes active when its polar pattern is enabled.'));
   }else{
    const tools=row();controls(tools,['analyzer','modes']);tools.append(button('Previous mode',()=>set(id('mode'),value('mode')<=1?16:value('mode')-1)));const output=element('output','studio-mode-number');output.setAttribute('aria-live','polite');tools.append(output,button('Next mode',()=>set(id('mode'),value('mode')>=16?1:value('mode')+1)));content.append(tools);
-   const spectrum=element('figure','studio-graph studio-spectrum');spectrum.innerHTML='<figcaption><strong>Spectrum</strong><output class="studio-peak">Peak —</output></figcaption><svg viewBox="0 0 640 210" role="img" aria-label="Live engine spectrum"><g class="spectrum-grid"><path d="M30 35H620M30 90H620M30 145H620"/><text x="2" y="39">0</text><text x="0" y="94">−40</text><text x="0" y="149">−80</text></g><g class="spectrum-bars"></g><path class="spectrum-floor" d="M30 165H620"/><g class="spectrum-labels"><text x="30" y="195">30 Hz</text><text x="350" y="195">1 kHz</text><text x="563" y="195">20 kHz</text></g></svg><p class="studio-graph-status"></p>';
+   const spectrum=element('figure','studio-graph studio-spectrum');spectrum.innerHTML='<figcaption><strong>Spectrum</strong><output class="studio-peak">Peak —</output></figcaption><svg viewBox="0 0 640 210" role="img" aria-label="Live engine spectrum"><g class="spectrum-grid"><path d="M30 35H620M30 100H620M30 165H620"/><text x="2" y="39">0</text><text x="0" y="104">−40</text><text x="0" y="169">−80</text></g><g class="spectrum-bars"></g><path class="spectrum-floor" d="M30 165H620"/><g class="spectrum-labels"><text x="30" y="195">30 Hz</text><text x="350" y="195">1 kHz</text><text x="563" y="195">20 kHz</text></g></svg><p class="studio-graph-status"></p>';
    const bars=spectrum.querySelector('.spectrum-bars');for(let n=0;n<schema.meters.bands.length;n++){const bar=document.createElementNS('http://www.w3.org/2000/svg','rect');bar.setAttribute('x',String(30+n*590/schema.meters.bands.length));bar.setAttribute('width',String(590/schema.meters.bands.length-3));bars.append(bar);}content.append(spectrum);
    const modes=element('figure','studio-graph studio-modes');modes.innerHTML='<figcaption><strong class="studio-mode-label">Body · approximate mode</strong><span class="studio-mode-status"></span></figcaption><svg viewBox="0 0 640 290" role="img" aria-label="Animated approximate body mode"><g class="mode-lines"></g></svg><p class="studio-note">Illustrative mode shape, matching the VST. This is not a measured vibration map.</p>';
    for(let row=0;row<19;row++)for(let side=0;side<2;side++){const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.classList.add(side?'mode-negative':'mode-positive');modes.querySelector('.mode-lines').append(path);}content.append(modes);
@@ -90,7 +91,7 @@ export function mountStudio(host,{info,get,set,knob,clearKnobs,action,choose,req
   const mode=$('.studio-mode-number');if(mode)mode.textContent=`Mode ${value('mode')}`;
   const peak=$('.studio-peak');if(peak){const enabled=!!value('analyzer'),hz=Number(get(schema.meters.peak)||0);peak.textContent=enabled?`Peak ${hz.toFixed(0)} Hz`:'Spectrum off';peak.dataset.hz=String(enabled?hz:0);
    const levels=schema.meters.bands.map(id=>enabled?Math.max(0,Math.min(1,Number(get(id)||0))):0);
-   for(const [n,bar]of [...host.querySelectorAll('.spectrum-bars rect')].entries()){const h=levels[n]*130;bar.setAttribute('y',String(165-h));bar.setAttribute('height',String(h));}
+   for(const [n,bar]of [...host.querySelectorAll('.spectrum-bars rect')].entries()){const h=levels[n]*130;bar.setAttribute('y',String(165-h));bar.setAttribute('height',String(h));bar.classList.toggle('spectrum-local-peak',levels[n]>.12&&(n===0||levels[n]>levels[n-1])&&(n===levels.length-1||levels[n]>=levels[n+1]));}
    $('.studio-spectrum').dataset.level=String(Math.max(...levels));$('.studio-graph-status').textContent=enabled?(levels.some(x=>x>.01)?'Live engine analysis':'Play a key to inspect the sound.'):'Enable Spectrum to analyze the sound.';
   }
   const label=$('.studio-mode-label');if(label)label.textContent=schema.modeMesh.label;

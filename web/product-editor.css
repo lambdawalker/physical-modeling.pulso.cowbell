@@ -115,6 +115,6 @@ body.foundry-html main{max-width:1184px;padding:12px 16px 20px;display:grid;grid
 .studio-graph svg{display:block;width:100%;height:auto;max-height:260px;overflow:visible}
 .studio-graph-status,.studio-graph>.studio-note{margin:0;padding:0 12px 12px;font-size:11px;color:#9ba6a5}
 .spectrum-grid path{stroke:#26302f;stroke-width:1;fill:none}.spectrum-grid text,.spectrum-labels text{fill:#a8b8b5;font:14px monospace}
-.spectrum-bars rect{fill:var(--teal,#44e2cd)}.spectrum-floor{stroke:#44e2cd66;stroke-width:1;fill:none;stroke-dasharray:5 4}
+.spectrum-bars rect{fill:var(--teal,#44e2cd)}.spectrum-bars .spectrum-local-peak{fill:var(--amber,#ffc477)}.spectrum-floor{stroke:#44e2cd66;stroke-width:1;fill:none;stroke-dasharray:5 4}
 .mode-lines path{fill:none;stroke-width:1.4}.mode-positive{stroke:var(--teal,#44e2cd)}.mode-negative{stroke:var(--amber,#ffc477)}
 @container(max-width:440px){.studio-header h2{font-size:13px}.foundry-instrument .studio-panel{padding:8px}.studio-header .studio-row{gap:4px}.foundry-instrument .studio-header button{padding:6px;font-size:11px}.studio-knob-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-body-grid{gap:10px;grid-template-columns:minmax(75px,1fr) minmax(0,2fr)}.studio-output-grid{gap:10px}.studio-content{gap:14px}.foundry-instrument .studio-tabs button{font-size:11px}.studio-tabs{gap:4px}.studio-graph figcaption{font-size:10px}}
