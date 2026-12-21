@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 #include "DistrhoPlugin.hpp"
 #include "Engine.hpp"
+#include "Canonical.hpp"
 #include "vendor/pulso/common/include/pm/midi/order.hpp"
 #include <cstdio>
 #include <charconv>
@@ -16,7 +17,7 @@ class Foundry final : public Plugin {
 public:
     // Extra output meters are appended outside the kit/automation layout.
     Foundry():Plugin(foundry::execution::end,0,1) {
-        engine.studio.options.setup(pm::model::bell,modelStart,DISTRHO_PLUGIN_NUM_OUTPUTS>2);
+        engine.studio.options.setup(pm::model::bell,modelStart,DISTRHO_PLUGIN_NUM_OUTPUTS>2);engine.studio.options.instrumentOwned=true;
     }
     void initState(uint32_t,State& state) override{
         state.key="pulsoIR";state.label="Room impulse WAV";state.hints=kStateIsFilenamePath;
@@ -48,7 +49,7 @@ public:
     const char* getLabel() const override {return "Foundry";}
     const char* getMaker() const override {return "Foundry";}
     const char* getLicense() const override {return "MIT";}
-    uint32_t getVersion() const override {return d_version(3,6,0);}
+    uint32_t getVersion() const override {return d_version(4,0,0);}
 #ifdef FOUNDRY_MULTI
     void initPortGroup(uint32_t i,PortGroup& g) override{
         const char* names[]={"Bell_1","Bell_2","Bell_3","Bell_4","Room","Bell_5","Bell_6","Bell_7","Bell_8","Bell_9","Bell_10","Bell_11","Bell_12","Bell_13","Mic_B_1","Mic_B_2","Mic_B_3","Mic_B_4","Mic_B_5","Mic_B_6","Mic_B_7","Mic_B_8","Mic_B_9","Mic_B_10","Mic_B_11","Mic_B_12","Mic_B_13"};
@@ -60,10 +61,11 @@ public:
     }
 #endif
     void initParameter(uint32_t i,Parameter& a) override {
+        auto describe=[&](){
         if(i>=foundry::execution::first){
             char text[64];std::snprintf(text,sizeof text,"Execution editor data %u",i-foundry::execution::first);a.name=text;
             std::snprintf(text,sizeof text,"execution_editor_%u",i-foundry::execution::first);a.symbol=text;
-            a.hints=kParameterIsInteger|kParameterIsHidden;a.ranges.min=a.ranges.def=0;a.ranges.max=foundry::execution::high(i);return;
+            a.hints=kParameterIsHidden;if(i<foundry::execution::first+foundry::execution::profileSize)a.hints|=kParameterIsInteger;a.ranges.min=a.ranges.def=0;a.ranges.max=foundry::execution::high(i);return;
         }
         if(i>=modelStart){
             auto& control=a;
@@ -147,6 +149,16 @@ public:
             a.enumValues.values=items;
             for(int j=0;j<bellCount;j++){items[j].value=bellOrder[j];items[j].label=bells[bellOrder[j]].name;}
         }
+        };describe();
+        if(foundry::canonical::retired(i))a.hints|=kParameterIsHidden;
+        if(i==fxStart+pm::dsp::studio::reverb)a.name="FX Reverb";
+        if(i==fxStart+pm::dsp::studio::decay)a.name="FX Reverb tail";
+        if(i==fxStart+fxCount+pm::dsp::studio::impulse)a.name="Room level";
+        if(i==fxStart+fxCount+pm::dsp::studio::early)a.name="Room early reflections";
+        if(i==fxStart+fxCount+pm::dsp::studio::attack)a.name="FX Transient attack";
+        if(i==fxStart+fxCount+pm::dsp::studio::sustain)a.name="FX Transient sustain";
+        if(i==modelStart+pm::model::damper)a.name="Auxiliary pad";
+        if(i==modelStart+pm::model::pressure)a.name="Auxiliary pad pressure";
     }
     float getParameterValue(uint32_t i) const override{
         if(i>=foundry::execution::first)return engine.getParameterValue(i);
@@ -167,6 +179,7 @@ public:
         bool valid=b.valid&&b.ticksPerBeat>0;
         engine.run(in,out,n,midi.prepare(events,count),count,getSampleRate(),valid?b.beatsPerMinute:0,
             valid?(b.bar-1)*b.beatsPerBar+b.beat-1+b.tick/b.ticksPerBeat:0,pos.playing,engine.studio.options.grouped());
+        engine.drainCanonicalChanges([&](int id,float value){requestParameterValueChange(id,value);});
         for(int b=0;b<maxSlots;b++)for(unsigned mask=engine.gestureChanges[b];mask;mask&=mask-1){
             int id=gestureId(b,std::countr_zero(mask));
             requestParameterValueChange(id,engine.a[id]);

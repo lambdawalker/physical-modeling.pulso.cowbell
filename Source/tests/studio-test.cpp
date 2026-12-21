@@ -22,7 +22,8 @@ int main(){
     assert(energy[0]>0&&energy[2]>0&&energy[3]>0);
     e.studio.options.set(pm::model::sympathy,0);
     e.activate();render(50,60);
-    assert(energy[0]>0&&energy[2]==0&&energy[3]==0);
+    assert(energy[0]>0&&energy[2]>0&&energy[3]>0); // acoustic pickup remains without mechanical sympathy
+    assert(!e.voices[1].awake);
     e.studio.options={};
     e.setParameterValue(163,0);
     e.setParameterValue(slotsId,13);
@@ -32,10 +33,11 @@ int main(){
         for(int i=0;i<28;i++)assert((energy[i]>0)==(i/2==b+(b>=4)));
     }
     e.setParameterValue(spaceId,3);e.setParameterValue(part(1,bleedId),70);
-    e.activate();render(50,60);assert(energy[8]>0&&energy[9]>0&&energy[2]>0&&energy[4]==0);
+    e.activate();render(50,60);assert(energy[8]>0&&energy[9]>0&&energy[2]==0&&energy[4]==0);
+    e.activate();render(1,60);float dry[256];std::copy_n(data[0],256,dry);
     e.setParameterValue(part(0,invertId),1);
     e.activate();render(1,60);
-    for(int i=0;i<256;i++)assert(data[0][i]*data[2][i]<=0);
+    for(int i=0;i<256;i++)assert(std::abs(data[0][i]+dry[i])<1e-6);
     e.setParameterValue(part(0,delayId),5);e.activate();render(1,60);
     for(int i=0;i<240;i++)assert(data[0][i]==0);
     e.setParameterValue(mapStart,(1+tempId)*128+12);

@@ -54,7 +54,7 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:'Rectangle shape',exact:true}).click();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.aim-variation')).borderRadius==='0px');
   await page.evaluate(()=>window.peak=0);await page.getByRole('button',{name:'Strike',exact:true}).click();await page.waitForFunction(()=>window.peak>1e-6);
   await page.getByRole('button',{name:'All',exact:true}).click();
-  for(const group of ['Hand bloom','Edge','Contact','FX','Model / I/O']){await page.getByRole('combobox',{name:'More control groups'}).selectOption(group);assert(await page.locator('.controls-panel .knob').count()>0,`${group} has real controls`);}
+  for(const group of ['Mount','Condition','Microphones','Room','FX','Model / I/O']){await page.getByRole('combobox',{name:'More control groups'}).selectOption(group);assert(await page.locator('.controls-panel .knob').count()>0,`${group} has real controls`);}
   await page.getByRole('button',{name:'Library',exact:true}).click();assert(await page.locator('.library-panel').isVisible());
   await page.getByRole('button',{name:'All',exact:true}).click();assert((await page.locator('.controls-panel .knob').count())>24,'All controls mounted without pagination');assert.equal(await page.locator('.paging').count(),0);
   // Every control is reachable inside the panel, without growing the page.
@@ -73,7 +73,9 @@ const server=http.createServer((req,res)=>{
    await page.waitForFunction(portrait=>!!document.querySelector('.portrait-dock-host .gesture-dock')===portrait,portrait);
    const pad=await page.locator('.aim-pad').boundingBox(),shapes=await page.locator('.shape-buttons').boundingBox();
    assert(Math.abs(pad.y-shapes.y)<1&&Math.abs(pad.y+pad.height-shapes.y-shapes.height)<1,'Shape buttons align with the map top and bottom');
-   const gesture=await page.locator('.gesture-knobs .knob').first().boundingBox();assert(pad.x-gesture.x-gesture.width>=8,'Map has space beside the gesture knob');
+   assert.equal(await page.locator('.gesture-knobs .knob').count(),0,'Audition map has no retired gesture or grip knobs');
+   assert(Math.abs(pad.width-pad.height)<1,'Audition map remains square');
+   const dock=await page.locator('.gesture-dock').boundingBox();assert(pad.x>=dock.x&&shapes.x+shapes.width<=dock.x+dock.width+1,'Map and shape buttons fit inside the dock');
    const canvas=await page.locator('canvas').boundingBox();assert(canvas.width>60&&canvas.height>30,'Visible stage has a drawable size');assert(Math.abs(canvas.width/canvas.height-604/376)<.02,'Scene projection is not stretched');const stage=await page.locator('.stage-canvas').boundingBox();assert(canvas.width>=stage.width-1&&canvas.height>=stage.height-1,'3D covers the whole container');
    await page.locator('.stage-panel>summary').click();await page.waitForFunction(()=>document.querySelector('.foundry-instrument').classList.contains('stage-collapsed'));
    assert.equal(await page.locator('.gesture-dock').isVisible(),!portrait,'Portrait collapse hides its stage dock; landscape retains it');

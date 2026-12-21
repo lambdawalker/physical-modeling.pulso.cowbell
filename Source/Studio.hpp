@@ -92,15 +92,6 @@ inline Stroke score(const float* a,int n,int bell,int section,bool fills=true){
             s={left==0?0:left==1?(alternate?1:2):(alternate?2:3),left==0?122:left==1?90:78,0};
         }
     }
-    if(s.velocity&&fills){
-        switch(int(a[styleId])){
-        case 1:s.ms=0;break;
-        case 2:s.ms+=(n&1)?13:5;s.velocity-=8;break;
-        case 3:s.ms-=3;s.velocity+=s.art==0?13:5;break;
-        case 4:s.ms+=(n&1)?6:0;s.velocity+=n%4==0?10:-4;break;
-        }
-        s.velocity=std::clamp(s.velocity,1,127);
-    }
     return s;
 }
 inline const char* studioOption(int i,int v){

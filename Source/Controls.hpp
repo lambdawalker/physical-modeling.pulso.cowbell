@@ -6,10 +6,10 @@
 struct Control { const char *name,*symbol,*unit; float low,high,start; };
 constexpr Control controls[] = {
     {"Tuning","tuning","Hz",250,900,540},
-    {"Decay","decay","s",0.08f,2.5f,0.65f},
+    {"Bell decay","decay","s",0.08f,2.5f,0.65f},
     {"Stick hardness","hardness","%",0,100,72},
     {"Strike position","position","%",0,100,27},
-    {"Output","output","dB",-48,6,-6},
+    {"Bell level","output","dB",-48,6,-6},
     {},{}, // Existing meter and profile IDs
     {"Position variation","variation","%",0,100,35},
     {"Grip","grip","%",0,100,0},
@@ -20,8 +20,8 @@ constexpr Control controls[] = {
     {"Angle variation","angle_var","%",0,100,35},
     {"Grip variation","grip_var","%",0,100,0},
     {"Output variation","output_var","%",0,100,0},{},{},
-    {"Stick material","stick_material","",0,3,0},
-    {"Weight","weight","g",25,120,60},
+    {"Mallet preset","stick_material","",0,3,0},
+    {"Mallet mass","weight","g",25,120,60},
     {"Diameter","diameter","mm",12,32,20},
     {"Rebound","rebound","%",0,100,0},
     {"Stick wear","stick_wear","%",0,100,0},

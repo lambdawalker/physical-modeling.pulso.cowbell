@@ -32,6 +32,12 @@ module.exports=async function ergonomics(page){
  await editor.locator('#profile-mode').click();await editor.locator('#copy-name').fill('My hit');
  assert.match(await editor.locator('#impact-title').textContent(),/Only this key/);
  await editor.getByLabel('X position value',{exact:true}).fill('88');await editor.getByLabel('X position value',{exact:true}).press('Tab');
+ const source=editor.locator('.knob-card[data-id="velocitySource"]'),contact=editor.locator('.knob-card[data-id="contactPoint"]');
+ assert.equal(await editor.locator('#strike-knobs select').count(),0,'Strike choices use stepped knobs');
+ await source.locator('.dial-inner').press('Home');await source.locator('.choice-readout').click();
+ assert.equal(await source.locator('.choice-readout').textContent(),'Fixed');
+ await contact.locator('.dial-inner').press('Home');await contact.locator('.dial-inner').press('ArrowRight');
+ assert.equal(await contact.locator('.choice-readout').textContent(),'Shoulder');
  await editor.getByLabel('Starting grip value',{exact:true}).fill('80');await editor.getByLabel('Starting grip value',{exact:true}).press('Tab');
  await editor.locator('#grip-release-toggle').check();await editor.locator('#release-curve').selectOption('linear');
  const linear=await editor.locator('#grip-envelope').getAttribute('d');await editor.locator('#release-curve').selectOption('smooth');
@@ -44,6 +50,7 @@ module.exports=async function ergonomics(page){
  await key.click({modifiers:['Control']});await dialog.waitFor();
  assert.equal(await editor.locator('#profile option:checked').textContent(),'My hit');assert.equal(await editor.locator('#bell').inputValue(),'2');
  assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),'88');assert.equal(await editor.locator('#release-curve').inputValue(),'smooth');
+ assert.equal(await source.locator('.choice-readout').textContent(),'Fixed');assert.equal(await contact.locator('.choice-readout').textContent(),'Shoulder','Stepped Strike choices survive save/reopen');
  await page.setViewportSize({width:390,height:844});
  assert(await editor.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Profile editor fits portrait without horizontal overflow');
  await editor.locator('#close-editor').click();await dialog.waitFor({state:'hidden'});await page.setViewportSize({width:1280,height:1000});
@@ -64,11 +71,11 @@ module.exports=async function ergonomics(page){
  for(const width of [390,752]){
   await page.setViewportSize({width,height:1000});await page.waitForFunction(()=>document.querySelector('.focus-bell').getAttribute('aria-pressed')==='true');
   assert.deepEqual((await camera()).landscape,saved);
-  const square=await page.locator('.gesture-knobs .knob-face').boundingBox();assert(Math.abs(square.width-square.height)<1,'Portrait gesture face stays square');
+  const square=await page.locator('.aim-pad').boundingBox();assert(Math.abs(square.width-square.height)<1,'Portrait audition map stays square');assert.equal(await page.locator('.gesture-knobs .knob-face').count(),0,'Retired gesture/grip knobs stay absent in portrait');
   await variation.click();const popup=await page.locator('.variation-popover').boundingBox();assert(popup.x>=0&&popup.x+popup.width<=width&&popup.y>=0&&popup.y+popup.height<=1000,'Variation popup fits portrait');await close.click();
   await page.setViewportSize({width:1280,height:1000});await page.waitForFunction(()=>document.querySelector('.focus-bell').getAttribute('aria-pressed')==='false');assert.deepEqual((await camera()).landscape,saved);
  }
  await page.reload();await page.locator('#start').click();await waitReady();await page.waitForTimeout(500);assert.deepEqual((await camera()).landscape,saved,'Camera survives a new run');
  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.querySelector('.focus-bell').getAttribute('aria-pressed')==='true');await page.reload();await page.locator('#start').click();await waitReady();assert.equal(await page.locator('.focus-bell').getAttribute('aria-pressed'),'true');await page.setViewportSize({width:1280,height:1000});await page.waitForFunction(()=>document.querySelector('.focus-bell').getAttribute('aria-pressed')==='false');assert.deepEqual((await camera()).landscape,saved,'Portrait reload retains the previous landscape pose');
- console.log(JSON.stringify({searchNamesAndCategories:true,hoverTyping:true,modifierWheel:true,dismissiblePanels:true,nativeKeyConfiguration:true,portraitKnob:true,cameraPersistence:true,portraitRestoration:true}));
+ console.log(JSON.stringify({searchNamesAndCategories:true,hoverTyping:true,modifierWheel:true,dismissiblePanels:true,nativeKeyConfiguration:true,steppedStrikeChoices:true,portraitAudition:true,cameraPersistence:true,portraitRestoration:true}));
 };

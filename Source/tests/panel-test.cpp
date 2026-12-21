@@ -67,18 +67,11 @@ static void checkPiano(){
             assert(r.x>=ui::keys.x&&r.x+r.w<=ui::keys.x+ui::keys.w);
         }
     }
-    w.page=16;
-    int x=ui::gestureSelect.cx(),y=ui::gestureSelect.cy();
-    assert(w.controller(gestureId(0))==26&&w.controller(gestureId(0,slideSpeed))==105);
-    assert(w.click(x,y,true,write,true)&&w.a[gestureId(0)]==int(AutomaticEdge));
-    assert(w.click(x,y,true,write)&&w.a[gestureId(0)]==int(OriginalHit));
-    assert(w.click(x-55,y,true,write)&&w.a[gestureId(0)]==int(AutomaticEdge));
-    assert(w.click(x+55,y,true,write)&&w.a[gestureId(0)]==int(OriginalHit));
-    w.learn=-2;
-    assert(w.click(x,y,true,write)&&w.learn==gestureId(0));
-    w.receive(42*128+90,write);
-    assert(w.controller(gestureId(0))==42);
-    assert(w.a[gestureId(0)]==int(HandBloom)&&w.a[gestureId(1)]==int(OriginalHit));
+    // Retired dock hit areas must not edit hidden Gesture or Grip parameters.
+    auto old=w.a[gestureId(0)];
+    assert(w.at(pm::ui::dockChoice().knob.cx(),pm::ui::dockChoice().knob.cy())==-1);
+    assert(w.a[gestureId(0)]==old);
+
 }
 
 static void checkStrikePanel(){
@@ -125,13 +118,7 @@ static void checkStrikePanel(){
     assert(w.bell==1&&lip.action==8&&lip.velocity==112);
     assert(panel.hit(1,false).action==5&&panel.targets[1].point==lip.point);
     assert(panel.hit(0,false).pack()==hit.pack());
-    w.page=16;
-    auto badge=ui::gestureBadge;
-    assert(w.click(badge.cx(),badge.cy(),true,write));
-    for(int key:{'4','5','\r'})w.type(key,write);
-    assert(w.controller(gestureId(1))==45);
-    assert(w.click(badge.cx(),badge.cy(),true,write));w.type(127,write);
-    assert(w.controller(gestureId(1))==26);
+
 }
 
 static void checkMidiTake(){
@@ -158,16 +145,16 @@ static void checkContact(){
     w.contacts[1]={foundry::Areas::side,64,100};
     w.a[gestureId(1)]=GlancingEdge;
     w.scene(p);
-    assert(p.lip==1&&p.slide>0);
+    assert(p.lip==1&&p.slide==0);
     assert(w.group[1].lip==0&&w.group[1].slide==0);
     w.a[gestureId(0)]=HandBloom;
     w.scene(p);
-    assert(p.bloom&&p.lip==1);
+    assert(!p.bloom&&p.lip==1);
     w.contacts[0]={};
     w.contacts[1]={};
     w.scene(p);
-    assert(p.bloom&&p.lip==0);
-    assert(w.group[1].lip==1&&w.group[1].slide==1);
+    assert(!p.bloom&&p.lip==0);
+    assert(w.group[1].lip==0&&w.group[1].slide==0);
 }
 
 static void checkButtons(){
@@ -202,9 +189,9 @@ static void checkButtons(){
     assert(w.flatPad(ui::flatPad(0).cx(),ui::stage.cy(),true)==3);
     assert(w.flatPad(ui::flatPad(1).cx(),ui::stage.cy(),false)==2);
     for(int j=0;j<7;j++){
-        int field=variations[j];
-        enter(ui::playDial(j,true).value,"0");assert(w.values()[field]==0);
-        enter(ui::playDial(j,true).value,"25");assert(w.values()[field]==25);
+        int field=variationFor(w.bell,w.playId(j));if(field<0)continue;
+        enter(ui::playDial(j,true).value,"0");assert(w.a[field]==0);
+        enter(ui::playDial(j,true).value,"25");assert(w.a[field]==25);
     }
     assert(w.at(810,125)==-1&&w.at(810,239)==-1);
     for(int j=0;j<7;j++)assert(click(ui::tab(j))&&w.page==j);
@@ -256,31 +243,6 @@ int main(){
     assert(click(ui::profile.x+ui::profile.w-6,27)&&w.values()[6]==bellOrder.back());
     assert(click(ui::profile.x+ui::profile.w-6,27)&&w.values()[6]==bellOrder.front());
     auto write=[&](int id,float value){w.a[id]=value;};
-    for(int j=0;j<3;j++){
-        auto tab=ui::gestureTab(j);
-        assert(w.click(tab.cx(),tab.cy(),true,write)&&w.page==14+j);
-        int x=ui::gestureSelect.cx(),y=ui::gestureSelect.cy(),id=gestureId(2);
-        if(j==0){
-            assert(w.click(x,y,true,write)&&w.a[id]==int(HandBloom));
-            assert(w.click(x,y,true,write)&&w.a[id]==int(OriginalHit));
-        }else if(j==1){
-            assert(!w.click(x,y,true,write)&&w.a[id]==int(OriginalHit));
-        }else for(int mode=1;mode<=7;mode++){
-            assert(w.click(x,y,true,write)&&w.a[id]==mode%7);
-            if(!hasBloom(mode%7)){
-                w.page=14;
-                assert(w.click(x,y,true,write)&&hasBloom(int(w.a[id])));
-                assert(w.click(x,y,true,write)&&w.a[id]==mode%7);
-                w.page=16;
-            }
-        }
-        assert(w.a[gestureId(0)]==int(OriginalHit));
-    }
-    w.learn=-2;
-    assert(w.click(794,ui::row(4).cy(),true,write));
-    w.receive(72*128+127,write);
-    assert(w.a[gestureId(2,pairSensitivity)]==100);
-    assert(learnTarget(int(w.a[mapStart]))==gestureId(2,pairSensitivity));
     auto endpoints=[&](int id,pm::ui::Dial dial){
         int x=dial.knob.cx()+(dial.ring==2?dial.knob.w/2-4:0),y=dial.knob.cy();
         assert(w.at(x,y)==id && w.beginTurn(id,y)==id);
@@ -295,11 +257,11 @@ int main(){
             if(w.page==6||w.page==12||w.page==13)continue;
             for(int j=0;j<7;j++){
                 if(!w.page){
-                    endpoints(w.base()+rows[j],ui::playDial(j));
-                    endpoints(w.base()+variations[j],ui::playDial(j,true));
+                    endpoints(w.playId(j),ui::playDial(j));
+                    int variation=variationFor(w.bell,w.playId(j));if(variation>=0)endpoints(variation,ui::playDial(j,true));
                     continue;
                 }
-                int i=w.id(j);
+                int i=w.id(j);if(foundry::canonical::retired(i))continue;
                 assert(!meter(i));
                 if(discrete(i))continue;
                 for(int p=0;p<(w.page==1?bellCount:1);p++){

@@ -8,8 +8,8 @@ import {icon} from './product-icons.js';
 import {cameraMemory} from './product-camera.js';
 import {mountKeyConfig} from './product-key-config.js';
 
-const groups={All:null,Play:0,Shell:1,Mallet:2,Player:3,Mix:4,Groove:5,Mount:7,Condition:8,Microphones:9,Room:10,Patterns:11,'Hand bloom':14,Edge:15,Contact:16};
-const extraGroups=['Mount','Condition','Microphones','Room','Patterns','Hand bloom','Edge','Contact','FX','Model / I/O'];
+const groups={All:null,Play:0,Shell:1,Mallet:2,Player:3,Mix:4,Groove:5,Mount:7,Condition:8,Microphones:9,Room:10,Patterns:11};
+const extraGroups=['Mount','Condition','Microphones','Room','Patterns','FX','Model / I/O'];
 const preferenceKey='foundry-html-layout-v1';
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 
@@ -55,7 +55,7 @@ export default async function mountFoundry(plugin,root,options={}){
  try{const saved=JSON.parse(localStorage.getItem(preferenceKey));if(saved){prefs={collapsed:!!saved.collapsed,width:clamp(Number(saved.width)||48,30,65),height:clamp(Number(saved.height)||430,280,700)};}}catch{}
  const save=()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(prefs));}catch{}};
  const updateWidgets=()=>{for(const bank of [widgets,dockWidgets])for(const [id,list]of bank)for(const w of list)w.update(values[id]);};
- const set=(id,value)=>{const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);values[id]=value;updateWidgets();node.setParameterValues({[id]:{id,value,normalized:false}}).catch(options.report);};
+ const set=(id,value)=>{const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);values[id]=value;updateWidgets();const changes={[id]:{id,value,normalized:false}},preset=catalog.malletPresets?.[id];if(preset){values[preset.target]=preset.values[value];changes[preset.target]={id:preset.target,value:values[preset.target],normalized:false};updateWidgets();}node.setParameterValues(changes).catch(options.report);};
  const action=(id,value=0,other=0)=>{view.editor._pulso_ui_action(id,value,other);refresh();};
  const cc=createCCAssignment(root,{info,read:id=>view?.editor._pulso_ui_cc(Number(id))??-2,assign:async(id,number)=>{view.editor._pulso_ui_assign_cc(Number(id),number);await view.update();updateWidgets();},report:options.report});
  function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:pairs[id],info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=info[id].label.replace(/^Bell \d+ /,'');
@@ -70,13 +70,13 @@ export default async function mountFoundry(plugin,root,options={}){
  function inExtra(id,name){const n=Number(id);return n>=layout.parameterCount&&((name==='FX'?n<catalog.fxEnd:n>=catalog.modelStart)||categoryFilters[name].test(info[id].label));}
  function matches(){
   const query=$('input[type=search]').value.trim().toLowerCase();
-  if(query){const terms=query.split(/\s+/);return entries.filter(({id,depth})=>{const text=[info[id].label,depth?info[depth].label:'',...(categoryIds.get(id)||[])].join(' ').toLowerCase();return terms.every(term=>text.includes(term));});}
+  if(query){const terms=query.split(/\s+/);return entries.filter(({id,depth})=>{if(catalog.retired?.includes(id))return false;const text=[info[id].label,depth?info[depth].label:'',...(categoryIds.get(id)||[])].join(' ').toLowerCase();return terms.every(term=>text.includes(term));});}
   let ids;
-  if(category==='All')ids=[...new Set([...layout.groups[0],String(layout.gesture),...Object.values(layout.groups).flat()])];
+  if(category==='All')ids=[...new Set([...layout.groups[0],...Object.values(layout.groups).flat()])];
   else if(category==='FX'||category==='Model / I/O'){
-   return entries.filter(({id})=>inExtra(id,category));
-  }else ids=category==='Play'?[...layout.groups[0],String(layout.gesture)]:layout.groups[groups[category]]||[];
-  return ids.filter(id=>info[id]).map(id=>({id,depth:pairs[id]}));
+   return entries.filter(({id})=>!catalog.retired?.includes(id)&&inExtra(id,category));
+  }else ids=category==='Play'?[...layout.groups[0]]:layout.groups[groups[category]]||[];
+  return ids.filter(id=>info[id]&&!catalog.retired?.includes(id)).map(id=>({id,depth:pairs[id]}));
  }
  function draw(){
   if(!layout)return;cancelWidgets(widgets);$('.knobs').replaceChildren();
@@ -125,7 +125,7 @@ export default async function mountFoundry(plugin,root,options={}){
 
  // Move the same performance dock between layouts; never remount the engine.
  const dock=document.createElement('section');dock.className='gesture-dock';dock.setAttribute('aria-label','Selected bell performance');
- dock.innerHTML=`<div class="dock-modes">${[['Front',1],['Bend',3],['Side',2]].map(([name,face])=>`<button data-face="${face}" aria-label="${name}" title="${name}">${icon(name)}</button>`).join('')}<button class="strike" aria-label="Strike" title="Strike">${icon('Strike')}</button></div><div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Surface <select class="aim-face" tabindex="-1" aria-hidden="true"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Drag to move; Shift-drag adjusts X/Y variation. Arrow keys move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape" tabindex="-1" aria-hidden="true"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="variation-popover" role="dialog" aria-label="Position variation"><header><strong>Position variation</strong><button class="close-variation" aria-label="Close position variation">×</button></header><div class="aim-depths"></div></div></details><div class="shape-buttons"><button data-shape="0" aria-label="Ellipse shape" title="Ellipse shape">${icon('Ellipse shape')}</button><button data-shape="1" aria-label="Rectangle shape" title="Rectangle shape">${icon('Rectangle shape')}</button><button class="variation-settings" aria-label="Position variation" title="Position variation">${icon('Crosshair shape')}</button></div></div>`;
+ dock.innerHTML=`<div class="dock-modes">${[['Front',1],['Bend',3],['Side',2]].map(([name,face])=>`<button data-face="${face}" aria-label="${name}" title="${name}">${icon(name)}</button>`).join('')}<button class="strike" aria-label="Strike" title="Strike">${icon('Strike')}</button></div><div class="gesture-knobs"></div><div class="aim-control"><div class="aim-heading"><label>Audition surface <select class="aim-face" tabindex="-1" aria-hidden="true"><option value="1">Front</option><option value="3">Bend</option><option value="2">Side</option></select></label></div><div class="aim-pad" tabindex="0" role="group" aria-label="Strike position. Drag to move; Shift-drag adjusts X/Y variation. Arrow keys move, Shift for larger steps."><div class="aim-variation"></div><div class="aim-point"></div></div><div class="aim-values"><label>X <input class="aim-x" type="number" min="0" max="127" aria-label="Strike X"></label><label>Y <input class="aim-y" type="number" min="0" max="127" aria-label="Strike Y"></label><select class="aim-shape" aria-label="Variation area shape" tabindex="-1" aria-hidden="true"><option value="0">Ellipse</option><option value="1">Rectangle</option></select></div><details class="aim-settings"><summary>Position variation</summary><div class="variation-popover" role="dialog" aria-label="Position variation"><header><strong>Position variation</strong><button class="close-variation" aria-label="Close position variation">×</button></header><div class="aim-depths"></div></div></details><div class="shape-buttons"><button data-shape="0" aria-label="Ellipse shape" title="Ellipse shape">${icon('Ellipse shape')}</button><button data-shape="1" aria-label="Rectangle shape" title="Rectangle shape">${icon('Rectangle shape')}</button><button class="variation-settings" aria-label="Position variation" title="Position variation">${icon('Crosshair shape')}</button></div></div>`;
  const d=selector=>dock.querySelector(selector);
  for(const b of dock.querySelectorAll('[data-face]'))on(b,'click',()=>action(6,Number(b.dataset.face)));
  for(const b of dock.querySelectorAll('[data-shape]'))on(b,'click',()=>set(String(layout.shape),Number(b.dataset.shape)));
@@ -148,11 +148,7 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  function placeDock(){(portrait.matches?$('.portrait-dock-host'):$('.landscape-dock-host')).append(dock);}
  function buildDock(){
-  cancelWidgets(dockWidgets);d('.gesture-knobs').replaceChildren(knob(layout.gesture,dockWidgets),knob(layout.grip,dockWidgets));
-  // Native gesture names complement the numeric knob without changing its IDs.
-  const gestureName=document.createElement('select');gestureName.className='gesture-name';gestureName.setAttribute('aria-label','Gesture');
-  for(const [i,name]of (catalog.gestures||[]).entries())gestureName.add(new Option(name,i));
-  gestureName.onchange=()=>set(String(layout.gesture),Number(gestureName.value));d('.gesture-knobs').firstChild.append(gestureName);
+  cancelWidgets(dockWidgets);d('.gesture-knobs').replaceChildren();
   d('.aim-depths').replaceChildren();
   for(const [title,id]of [['X variation',layout.xDepth],['Y variation',layout.yDepth],['Velocity variation',layout.velocityDepth]]){
    const card=knob(id,dockWidgets);card.querySelector('.knob-title').textContent=title;d('.aim-depths').append(card);

@@ -8,7 +8,7 @@ const model=()=>run('createProfileModel()');
 let checks=0;function test(name,fn){fn();checks++;console.log('PASS '+name);}
 test('Every new control edits only its own stored quantity',()=>{
  const m=model();
- for(const [key,value]of Object.entries({action:'choke',angle:37,angleVar:16,gripMode:'hold',releaseDelay:120,gripRemaining:25,releaseCurve:'smooth',contactPoint:'shaft',glideSpeed:75,secondDelay:31,secondStrength:62,gesture:'double',rotation:90})){
+ for(const [key,value]of Object.entries({action:'choke',angle:37,angleVar:16,gripMode:'hold',releaseDelay:120,gripRemaining:25,releaseCurve:'smooth',contactPoint:'shaft',glideSpeed:75,motionSpeed:150,motionDirection:123,followThrough:80,gripX:15,gripY:75,gripArea:20,rotation:90})){
   const before=copy(m.draft);m.edit(key,value);assert.deepEqual(copy(m.draft),{...before,[key]:value});
  }
 });
@@ -28,12 +28,19 @@ test('Grip hold, remaining fraction, delay and curves have separate meanings',()
  context.p.gripMode='hold';assert.equal(run('gripAt(p,80,10000)'),80);
  context.p.gripMode='release';context.p.release=0;assert.equal(run('gripAt(p,80,100)'),20);
 });
-test('Technique chooses only its contact behavior',()=>{
- const base={...copy(model().draft),xVar:0,yVar:0,grip:80,gripRemaining:25,releaseDelay:120,angle:32,secondDelay:30,secondStrength:50};context.p=base;
- const direct=copy(run('previewExecution(p,()=>.5)'));assert.equal(direct.contacts.length,1);assert.equal(direct.angle,32);assert.deepEqual(direct.point,{x:64,y:9});
- context.p={...base,gesture:'double'};const double=copy(run('previewExecution(p,()=>.5)'));assert.deepEqual(double.contacts,[{at:0,velocity:112},{at:30,velocity:56}]);assert.equal(double.glideSpeed,undefined);
- context.p={...base,gesture:'glance',glideSpeed:81};const glance=copy(run('previewExecution(p,()=>.5)'));assert.equal(glance.contacts.length,1);assert.equal(glance.glideSpeed,81);
- for(const preview of [direct,double,glance]){assert.deepEqual(preview.point,{x:64,y:9});assert.equal(preview.envelope.start,80);assert.equal(preview.envelope.end,20);}
+test('Retired technique switches cannot fabricate a second preview strike',()=>{
+ const base={...copy(model().draft),xVar:0,yVar:0,grip:80,gripRemaining:25,releaseDelay:120,angle:32};
+ context.p=base;const first=copy(run('previewExecution(p,()=>.5)'));
+ for(const gesture of ['direct','glance','double']){
+  context.p={...base,gesture,secondDelay:70,secondStrength:100};
+  const preview=copy(run('previewExecution(p,()=>.5)'));
+  assert.deepEqual(preview,first);assert.equal(preview.contacts.length,1);
+ }
+});
+test('Motion and hand-contact edits preserve the strike anchor and other properties',()=>{
+ const m=model();for(const [key,value] of Object.entries({motionSpeed:150,motionDirection:270,followThrough:60,gripX:30,gripY:75,gripArea:20})){
+  const before=copy(m.draft);m.edit(key,value);assert.deepEqual(copy(m.draft),{...before,[key]:value});
+ }
 });
 test('Angle variation is bounded without changing map or stored angle',()=>{
  context.p={...copy(model().draft),angle:50,angleVar:100,xVar:0,yVar:0};
@@ -90,4 +97,9 @@ test('Native context opens the actual key and retains empty layouts',()=>{
  assert.equal(m.note,42);assert.equal(m.bell,2);assert.equal(m.draft.id,'p4');assert.equal(m.dirty(),false);
  assert(m.validateSetup({createLayout:true,layoutName:'Empty'}).layout);
  assert(m.validateSetup({createProfile:true,profileName:'a'.repeat(25)}).profile);
+});
+
+test('Bell reassignment follows audition payload, affected keys, and save',()=>{
+ const m=model();const before=copy(m.data);m.setBell(2);assert.equal(m.bell,2);assert.equal(m.affected('copy')[0].bell,2);m.save('shared','');
+ assert.equal(m.data.bindings.find(b=>b.layout===m.layout&&b.note===m.note).bell,2);assert.deepEqual(copy(m.data.bindings.slice(1)),before.bindings.slice(1));
 });
