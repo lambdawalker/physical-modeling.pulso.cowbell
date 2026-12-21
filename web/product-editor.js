@@ -2,6 +2,7 @@
 import {workspaceMarkup,slotBankMarkup,mountInstrumentLayout,loadInstrumentLayoutStyles} from './instrument-layout.js';
 import {mountNativeEditor} from './native-editor.js';
 import {mountPiano} from './piano.js';
+import {createButton} from './panel-ui.js';
 import {createCCAssignment} from './cc-assignment.js';
 import {createKnob,knobGroups} from './knob.js';
 import pairs from './knob-pairs.js';
@@ -36,7 +37,6 @@ export default async function mountFoundry(plugin,root,options={}){
   modes:`<button class="vibration" data-action="10" aria-label="Vibration preview" title="Vibration preview" aria-pressed="false">${icon('graphic_eq')}</button><button class="resonance" data-action="11" aria-label="Resonance preview" title="Resonance preview" aria-pressed="false">${icon('Resonance View')}</button>`,
   actions:`<button data-group="Microphones">${icon('mic')}Mic</button><button data-group="FX">${icon('tune')}FX</button><button data-studio="Bodies">${icon('model')}Model</button><button data-studio="Outputs">${icon('cable')}I/O</button>`,
   tools:`<button class="focus-bell" data-action="8" aria-label="Focus bell" title="Focus bell">${icon('center_focus_strong')}</button><button data-action="9" aria-label="Reset view" title="Reset view">${icon('restart_alt')}</button>`,
-  camera:`<button data-orbit="-40">Orbit left</button><button data-orbit="40">Orbit right</button><button data-zoom="1">Zoom in</button><button data-zoom="-1">Zoom out</button>`,
   heading:`<h2>All</h2><span class="breadcrumb-divider">/</span><span class="selected-bell">BELL 1</span><span class="breadcrumb-divider">/</span><span class="channel-label">CH 1</span><label class="search-label"><span class="sr-only">Find a parameter</span>${icon('search')}<input type="search" placeholder="Search knobs…" aria-label="Find a parameter" aria-describedby="search-feedback"></label><button class="search-scope" aria-label="Search all slots" aria-pressed="true" title="Search all bells and microphones">All slots</button><button class="clear-search" aria-label="Clear knob search" title="Clear search (Esc)" disabled>×</button>`,
   content:`<div class="learn-banner" hidden><span role="status"></span><button class="cancel-learn">Cancel MIDI learn</button></div><p id="search-feedback" class="search-feedback" role="status" hidden></p><div class="knobs"></div><section class="studio-panel" aria-label="Studio" hidden></section><section class="studio-panel recording-panel" aria-label="Mic and FX" hidden></section><section class="studio-panel workbench-panel library-panel" aria-label="Instrument tools" hidden></section><div class="group-actions"></div>`,
   caption:'BELL 1 ACTIVE',hint:'Drag to orbit · wheel to zoom'
@@ -67,13 +67,7 @@ export default async function mountFoundry(plugin,root,options={}){
 
  const action=(id,value=0,other=0)=>{view?.editor._pulso_ui_action(id,value,other);refresh();};
  const cc=createCCAssignment(root,{info,read:id=>view?.editor._pulso_ui_cc(Number(id))??-2,assign:async(id,number)=>{view.editor._pulso_ui_assign_cc(Number(id),number);await view.update();updateWidgets();},report:options.report});
- function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:pairs[id],info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=knobLabel(id);
-  for(const dial of card.querySelectorAll('.dial')){
-   const outer=dial.classList.contains('dial-outer'),size=outer?56:34,radius=outer?24:15.5;
-   dial.querySelector('svg').setAttribute('viewBox',`0 0 ${size} ${size}`);
-   for(const circle of dial.querySelectorAll('circle')){circle.setAttribute('cx',size/2);circle.setAttribute('cy',size/2);circle.setAttribute('r',radius);}
-   if(outer)dial.querySelector('svg').insertAdjacentHTML('beforeend','<polygon class="variation-needle" points="28,7 26,10.5 30,10.5"/>');
-  }
+ function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:entries.find(entry=>entry.id===id)?.depth,info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=knobLabel(id);
   return card;}
  function cancelWidgets(bank){for(const list of bank.values())for(const w of list)w.cancel();bank.clear();}
  function inExtra(id,name){
@@ -105,7 +99,7 @@ export default async function mountFoundry(plugin,root,options={}){
   const structured=studioPage||recordingPage||workPage;
   $('.knobs').hidden=structured;studio?.setActive(studioPage);recording?.setActive(recordingPage);workbench?.setActive(workPage);root.classList.toggle('studio-active',structured);
   if(view)action(90,recordingPage?1:workPage&&category==='Steps'?2:0);
-  const actions=$('.group-actions');actions.replaceChildren();if(!query&&!structured&&['Shell','Player'].includes(category)){const b=document.createElement('button');b.textContent=category==='Shell'?'Reset shell':'Hands and humanization';b.onclick=()=>category==='Shell'?action(73):choose('Player controls');actions.append(b);}
+  const actions=$('.group-actions');actions.replaceChildren();if(!query&&!structured&&['Shell','Player'].includes(category)){const b=createButton(category==='Shell'?'Reset shell':'Hands and humanization',()=>category==='Shell'?action(73):choose('Player controls'),{signal:abort.signal});actions.append(b);}
   $('.controls-heading h2').textContent=groupNames[category]||category;
   for(const button of root.querySelectorAll('[data-category]'))button.setAttribute('aria-pressed',String(button.dataset.category===category));
   const found=structured?[]:matches();
@@ -117,7 +111,7 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  function choose(name){if(layout?.panels?.work.compact&&name!=='Performance')action(72);if(name==='Outputs'||name==='Player controls'){studio.show(name==='Outputs'?'Outputs':'Player');name='Model / I/O';}if(['Microphones','Room','FX'].includes(name))recording.show(name==='Microphones'?'Mics':name==='Room'?'Space':'Strip');if(['Library','Arrange','Steps','System','Performance'].includes(name))workbench.show(name);category=name;$('input[type=search]').value='';more.querySelector('select').value=extraGroups.includes(name)?name:'';draw();}
  const nav=$('.foundry-tabs');
- for(const name of ['All','Play','Shell','Mallet','Player','Mix','Groove','Library']){const b=document.createElement('button');b.textContent=name;b.dataset.category=name;on(b,'click',()=>choose(name));nav.append(b);}
+ for(const name of ['All','Play','Shell','Mallet','Player','Mix','Groove','Library']){const b=createButton(name,()=>choose(name),{signal:abort.signal});b.dataset.category=name;nav.append(b);}
  const more=document.createElement('label');more.className='more-groups';more.innerHTML='<span class="sr-only">More control groups</span><select aria-label="More control groups"><option value="">More</option></select>';
  for(const name of extraGroups)more.firstElementChild.nextElementSibling.add(new Option(groupNames[name]||name,name));nav.append(more);
  on(more.querySelector('select'),'change',e=>{if(e.target.value)choose(e.target.value);});
@@ -142,12 +136,7 @@ export default async function mountFoundry(plugin,root,options={}){
   if(!searchHover||editing||e.ctrlKey||e.altKey||e.metaKey||e.key.length!==1)return;
   e.preventDefault();search.focus({preventScroll:true});search.value+=e.key;draw();
  },{capture:true});
- on(root,'wheel',e=>{
-  const card=e.target.closest?.('.knob');if(!card||card.classList.contains('control-inactive')||!e.ctrlKey||e.deltaY===0||root.querySelector('dialog[open]'))return;
-  e.preventDefault();const id=e.shiftKey?pairs[card.dataset.base]:card.dataset.base,p=info[id];if(!p)return;
-  const step=p.discreteStep||(p.maxValue-p.minValue)/100;
-  set(id,(values[id]??p.defaultValue)-Math.sign(e.deltaY)*step);
- },{passive:false});
+
 
  // Move the same performance dock between layouts; never remount the engine.
  const dock=document.createElement('section');dock.className='gesture-dock';dock.setAttribute('aria-label','Selected bell performance');
@@ -199,7 +188,6 @@ export default async function mountFoundry(plugin,root,options={}){
  // still maps through the full canvas rectangle to the native picker.
  function fitScene(){if(!view)return;const area=$('.stage-canvas'),canvas=$('canvas'),ratio=view.editor._pulso_ui_scene_width()/view.editor._pulso_ui_scene_height()||604/376;canvas.style.width=Math.max(0,Math.max(area.clientWidth,area.clientHeight*ratio))+'px';}
  fitScene();view.setSceneVisible(!root.classList.contains('stage-collapsed'));
- on(portrait,'change',()=>{draw();fitScene();});
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
  on(window,'blur',()=>{keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
  return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();aim.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();workspace.dispose();keyboard.dispose();abort.abort();view.dispose();releaseLayoutStyles();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.replaceChildren();}};

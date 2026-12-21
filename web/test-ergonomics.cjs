@@ -36,6 +36,11 @@ module.exports=async function ergonomics(page){
  await editor.getByLabel('X position value',{exact:true}).fill('88');await editor.getByLabel('X position value',{exact:true}).press('Tab');
  const source=editor.getByRole('combobox',{name:'Velocity source'}),contact=editor.locator('.knob-card[data-id="contactPoint"]');
  assert.equal(await editor.locator('#strike-knobs select').count(),1,'Velocity source stays a dropdown');
+ assert(await contact.evaluate(el=>el.classList.contains('pulso-knob')),'Profile fields use the same shared control as the main editor');
+ const velocity=editor.locator('.knob-card[data-id="velocity"]'),velocityBase=velocity.locator('.dial-inner'),velocityDepth=velocity.locator('.dial-outer');
+ await source.selectOption('midi');assert(await velocityBase.isDisabled(),'Incoming MIDI owns the base velocity');assert(!(await velocityDepth.isDisabled()),'MIDI velocity still permits independent variation');
+ const velocityVarInput=velocity.locator('.variation-readout input');await velocityVarInput.fill('20');await velocityVarInput.press('Tab');await velocityDepth.press('ArrowRight');assert.equal(await velocityVarInput.inputValue(),'21');
+
  await source.selectOption('fixed');assert.equal(await source.inputValue(),'fixed');
  await contact.locator('.dial-inner').press('Home');await contact.locator('.dial-inner').press('ArrowRight');
  assert.equal(await contact.locator('.choice-readout').textContent(),'Shoulder');

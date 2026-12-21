@@ -71,7 +71,7 @@ const server=http.createServer((req,res)=>{
   const last=page.locator('.controls-panel .knob').last();await last.scrollIntoViewIfNeeded();
   assert(await last.isVisible());const lastBox=await last.boundingBox(),panelBox=await page.locator('.controls-scroll').boundingBox();assert(lastBox.y+lastBox.height<=panelBox.y+panelBox.height+1);
   await page.locator('.controls-scroll').evaluate(el=>el.scrollTop=0);
-  const ring=await page.locator('.controls-panel .concentric').first().boundingBox();assert.equal(ring.width,56);assert.equal(ring.height,56);
+  const ringCard=page.locator('.controls-panel .pulso-knob:has(.concentric)').first(),ring=await ringCard.locator('.concentric').boundingBox();assert(Math.abs(ring.width-ring.height)<1);for(const dial of await ringCard.locator('.dial').all()){const hit=await dial.boundingBox();assert(hit.width>=44&&hit.height>=44,'Both independent controls have usable pointer targets');}
   const aligned=async()=>{const stage=await page.locator('.stage-card').boundingBox(),controls=await page.locator('.controls-scroll').boundingBox();assert(Math.abs(stage.y-controls.y)<1&&Math.abs(stage.height-controls.height)<1,'Shared stage and controls have identical top and height');return {stage,controls};};
   await aligned();
   const width=page.getByRole('separator',{name:'Stage width'});assert.equal(await width.getAttribute('aria-valuenow'),'46','Legacy stage width migrates');await width.focus();await page.keyboard.press('ArrowRight');assert.equal(await width.getAttribute('aria-valuenow'),'48');
