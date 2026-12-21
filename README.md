@@ -1,5 +1,7 @@
 # Foundry
 
+**Download Foundry** · [Windows x64 (.exe)](https://lambdawalker.github.io/physical-modeling.pulso/download/Foundry/windows/) · [macOS universal (.dmg)](https://lambdawalker.github.io/physical-modeling.pulso/download/Foundry/macos/) · [Debian / Ubuntu amd64 (.deb)](https://lambdawalker.github.io/physical-modeling.pulso/download/Foundry/linux/)
+
 **[▶ Play Foundry in your browser](https://lambdawalker.github.io/physical-modeling.pulso.cowbell/play/)** · [Download desktop plug-ins](https://github.com/lambdawalker/physical-modeling.pulso.cowbell/releases/latest)
 
 Play a physically modeled salsa cowbell by choosing **where the stick lands, how hard it hits and when your hand damps the ring**. Front, Bend and Side are three playable areas on one vibrating shell. The classic five keys per bell are still available. Build a rack of up to 13 bells and arrange two-bar phrases.
@@ -67,9 +69,11 @@ Choose the ellipse for a rounded area or the rectangle for independent X and Y m
 
 ## Install
 
-[Download Foundry](https://github.com/lambdawalker/physical-modeling.pulso.cowbell/releases/latest) for Linux, Windows or macOS. The release includes `SHA256SUMS` for package verification.
+Starting with **4.0.0**, each release has its own VST3 ID and filename. After a rescan, select **Foundry 4.0.0** or **Foundry Multi 4.0.0** in your DAW. Keep the previous pair during setup so projects can reopen the plug-ins they used. Choose removal only if you no longer need that pair. Older releases share the original IDs, so keep one unversioned pair for those projects. The standalone app updates in place.
 
-Starting with 3.1.5, each installer asks where to put **Foundry.vst3** and **FoundryMulti.vst3**. Choose the folder your DAW scans, then rescan after installation. The standalone application has a separate location.
+See [all Foundry releases](https://github.com/lambdawalker/physical-modeling.pulso.cowbell/releases) for older versions and portable packages. The release includes `SHA256SUMS` for package verification.
+
+The installer asks where to put **Foundry-4.0.0.vst3** and **FoundryMulti-4.0.0.vst3**. Choose the folder your DAW scans, then rescan after installation. The standalone application has a separate location.
 
 | Platform | Installer | Default VST3 folder |
 | --- | --- | --- |
