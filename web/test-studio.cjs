@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 module.exports=async function studio(page){
  await page.setViewportSize({width:1280,height:1000});
  await page.getByRole('button',{name:/Select bell 1:/}).click();
- const screenshot=async name=>{if(!process.env.SCREENSHOT_DIR)return;fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await panel.screenshot({path:path.join(process.env.SCREENSHOT_DIR,`studio-${name}.png`)});};
+ const screenshot=async name=>{if(!process.env.SCREENSHOT_DIR)return;fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await page.locator('.controls-scroll').screenshot({path:path.join(process.env.SCREENSHOT_DIR,`studio-${name}.png`)});};
  const metadata=await page.evaluate(()=>testNode.editorRequest('presentation'));
  const id=symbol=>Object.keys(metadata).find(id=>metadata[id].symbol===symbol);
  const read=parameter=>page.evaluate(async id=>(await testNode.getParameterValues(false,id))[id]?.value,parameter);
@@ -18,7 +18,10 @@ module.exports=async function studio(page){
  await search.press('Escape');await assertVisiblePolicy();
  await page.getByRole('button',{name:'Model',exact:true}).click();await panel.waitFor();
  assert.equal(await panel.getByRole('tab').count(),5);assert.equal(await panel.getByRole('tab',{name:'Bodies'}).getAttribute('aria-selected'),'true');
- await assertVisiblePolicy();await screenshot('bodies-desktop');
+ await assertVisiblePolicy();
+ const dialStyle=await panel.locator('.dial').first().evaluate(el=>{const s=getComputedStyle(el);return {padding:s.padding,border:s.borderTopWidth,background:s.backgroundColor};});
+ assert.deepEqual(dialStyle,{padding:'0px',border:'0px',background:'rgba(0, 0, 0, 0)'},'Studio knobs keep the shared dial styling');
+ await screenshot('bodies-desktop');
  const pad=panel.getByRole('group',{name:/Auxiliary pad position/});const area=await pad.boundingBox();
  await page.mouse.click(area.x+area.width*.25,area.y+area.height*.7);
  await page.waitForFunction(async({x,y})=>{const v=await testNode.getParameterValues(false,x,y);return Math.abs(v[x].value-25)<1&&Math.abs(v[y].value-70)<1;},{x:id('pulso_model_rest_x'),y:id('pulso_model_rest_y')});
@@ -53,7 +56,7 @@ module.exports=async function studio(page){
  await modes.click();
  for(const [width,height]of [[320,844],[390,844],[844,390]]){
   await page.setViewportSize({width,height});
-  for(const name of ['Bodies','Player','Outputs','Inspect']){await panel.getByRole('tab',{name,exact:true}).click();await assertVisiblePolicy();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Studio fits '+width+'×'+height);await screenshot(name.toLowerCase()+'-'+width+'x'+height);}
+  for(const name of ['Bodies','Player','Outputs','Inspect']){await panel.getByRole('tab',{name,exact:true}).click();await assertVisiblePolicy();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Studio fits '+width+'×'+height);await screenshot(name.toLowerCase()+'-'+width+'x'+height);const last=panel.locator('button:not([hidden]),input:not([hidden]),select').last();await last.scrollIntoViewIfNeeded();const end=await last.boundingBox(),viewport=await page.locator('.controls-scroll').boundingBox();assert(end.y>=viewport.y-1&&end.y+end.height<=viewport.y+viewport.height+1,'Last Studio control is reachable');if(name==='Inspect'){await panel.locator('.studio-modes svg').scrollIntoViewIfNeeded();await page.waitForTimeout(90);await screenshot('mode-graph-'+width+'x'+height);}}
  }
  // Search over the structured panel uses visible controls and keeps the panel.
  await search.fill('execution editor');assert.equal(await page.locator('.controls-panel .knob').count(),0);assert(!(await panel.isVisible()));await search.press('Escape');assert(await panel.isVisible());
