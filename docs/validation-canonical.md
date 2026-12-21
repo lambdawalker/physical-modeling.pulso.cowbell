@@ -12,7 +12,9 @@ This branch implements the cleanup; it is not a published release.
 | Wasm | Full engine + native editor build passed. Real WAM processor harness produced finite audio, sample-accurate MIDI, isolated instances, recall and draft audition without saved-state mutation. |
 | Native/Wasm equivalence | Maximum absolute difference 0 across 25,600 stereo frames for the deterministic shared adapter fixture. |
 | Native software render | Inspected execution editor; corrected long Strike label overlap and opaque pickup-lobe overlay obscuring the preview. |
-| Browser visual QA | Blocked by cloud-browser preview policy. Local browser CI launch was also unavailable under the executor's socket restrictions. No browser workaround used. |
+| Automated browser CI | Passed real browser audio/state, native/HTML switching, concentric knobs, CC routing, MIDI, portrait/landscape layouts, profile save/reopen and ergonomics. |
+| Platform packaging CI | Linux build/launch, VST3/CLAP audio/state, installers, Windows install/audio/uninstall and macOS universal packaging passed. |
+| Interactive browser visual QA | Blocked by cloud-browser preview policy. Local browser CI launch was also unavailable under the executor's socket restrictions. No browser workaround used. |
 | Actual Android Chrome | Not available; audio/UI acceptance remains outstanding. |
 
 ## Capture stress measurements
@@ -39,4 +41,4 @@ Repeating with the native release flags (`-O3 -ffast-math -mtune=generic -msse -
 
 The full 13-bell/A+B/96 kHz case narrowly meets real time with native release optimization on this host, but exceeds it in the conservative build. Its limited headroom is an open release gate; these measurements do not establish deadline safety, Wasm throughput, or a supported mobile configuration.
 
-Before release: complete Android Chrome playback under UI interaction; portrait, landscape and collapsed-stage review; DAW/platform builds; and maximum-kit capture optimization or an explicitly reviewed supported performance envelope. Keep the PR in draft until these gates are resolved. Common must merge first; Foundry pins its reviewed commit in both the submodule and dependency manifest.
+Before a stable release: complete Android Chrome playback under UI interaction; interactive portrait, landscape and collapsed-stage review; DAW/editor acceptance; and maximum-kit capture optimization or an explicitly reviewed supported performance envelope. Passing automated CI does not complete those hardware and listening checks. Common merged first; Foundry pins the merged revision consistently in the submodule, dependency manifest and reusable build workflow.
