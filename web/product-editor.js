@@ -7,6 +7,8 @@ import pairs from './knob-pairs.js';
 import {icon} from './product-icons.js';
 import {cameraMemory} from './product-camera.js';
 import {mountKeyConfig} from './product-key-config.js';
+import {visibleParameters} from './parameter-ui.js';
+import {mountStudio} from './product-studio.js';
 
 const groups={All:null,Play:0,Shell:1,Mallet:2,Player:3,Mix:4,Groove:5,Mount:7,Condition:8,Microphones:9,Room:10,Patterns:11};
 const extraGroups=['Mount','Condition','Microphones','Room','Patterns','FX','Model / I/O'];
@@ -27,7 +29,7 @@ export default async function mountFoundry(plugin,root,options={}){
  <div class="foundry-workspace">
   <div class="stage-zone"><details class="stage-panel" open>
    <summary aria-label="Collapse 3D view" title="Collapse 3D view">${icon('deployed_code')}</summary><div class="stage-modes"><button class="vibration" data-action="10" aria-label="Vibration preview" title="Vibration preview" aria-pressed="false">${icon('graphic_eq')}</button><button class="resonance" data-action="11" aria-label="Resonance preview" title="Resonance preview" aria-pressed="false">${icon('Resonance View')}</button></div>
-   <div class="stage-card"><div class="stage-actions"><button data-group="Microphones">${icon('mic')}Mic</button><button data-group="FX">${icon('tune')}FX</button><button data-group="Model / I/O">${icon('model')}Model</button><button data-group="Model / I/O">${icon('cable')}I/O</button></div>
+   <div class="stage-card"><div class="stage-actions"><button data-group="Microphones">${icon('mic')}Mic</button><button data-group="FX">${icon('tune')}FX</button><button data-studio="Bodies">${icon('model')}Model</button><button data-studio="Outputs">${icon('cable')}I/O</button></div>
     <div class="stage-tools"><button class="focus-bell" data-action="8" aria-label="Focus bell" title="Focus bell">${icon('center_focus_strong')}</button><button data-action="9" aria-label="Reset view" title="Reset view">${icon('restart_alt')}</button></div>
     <div class="stage-canvas"><canvas tabindex="0" aria-label="Playable 3D instrument"></canvas></div>
     <div class="stage-footer"><span>Drag to orbit · wheel to zoom</span><span class="stage-caption">BELL 1 ACTIVE</span></div>
@@ -37,24 +39,24 @@ export default async function mountFoundry(plugin,root,options={}){
   <div class="width-divider" role="separator" tabindex="0" aria-label="Stage width" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="65"></div>
   <section class="controls-panel" aria-label="Sound controls">
    <div class="controls-heading"><button class="stage-restore" aria-label="Expand 3D view">${icon('deployed_code')}</button><h2>All</h2><span class="breadcrumb-divider">/</span><span class="selected-bell">BELL 1</span><span class="breadcrumb-divider">/</span><span class="channel-label">CH 1</span><label class="search-label"><span class="sr-only">Find a parameter</span>${icon('search')}<input type="search" placeholder="Search knobs…" aria-label="Find a parameter" aria-describedby="search-feedback"></label><button class="search-scope" aria-label="Search all slots" aria-pressed="true" title="Search all bells and microphones">All slots</button><button class="clear-search" aria-label="Clear knob search" title="Clear search (Esc)" disabled>×</button></div>
-   <div class="controls-scroll"><p id="search-feedback" class="search-feedback" role="status" hidden></p><div class="knobs"></div><div class="library-panel" hidden><h3>Presets</h3><p>Save or load the same sound in either web interface.</p><button data-preset="save">Save preset</button><button data-preset="load">Load preset</button><p>The native kit browser and pattern editor are available in Native UI.</p></div></div>
+   <div class="controls-scroll"><p id="search-feedback" class="search-feedback" role="status" hidden></p><div class="knobs"></div><section class="studio-panel" aria-label="Studio" hidden></section><div class="library-panel" hidden><h3>Presets</h3><p>Save or load the same sound in either web interface.</p><button data-preset="save">Save preset</button><button data-preset="load">Load preset</button><p>The native kit browser and pattern editor are available in Native UI.</p></div></div>
   </section>
  </div>
  <div class="height-divider" role="separator" tabindex="0" aria-label="Workspace height" aria-orientation="horizontal" aria-valuemin="280" aria-valuemax="700"></div>
  <nav class="foundry-tabs" aria-label="Control groups"></nav>
  <div class="foundry-performance"><div class="landscape-dock-host"></div><section class="piano-dock" aria-label="Performance keyboard"><div class="piano-bar"><button class="octave-down" aria-label="Previous octave">− Octave</button><span class="keyboard-hint">Ctrl-click key to edit · touch: hold</span><button class="octave-up" aria-label="Next octave">+ Octave</button><details><summary>Keyboard settings</summary><div class="piano-tools"><label>First MIDI note <input class="first-note" type="number" min="0" max="127" value="54"></label><label>Velocity <input class="velocity" type="number" min="1" max="127" value="112"></label></div></details></div><div class="piano" aria-label="Piano keyboard"></div></section></div>
  <details class="experimental"><summary>Playing tips</summary><p>Amber center: value. Teal ring: variation. Shift-drag the center to change variation. Ctrl + wheel changes a knob; Ctrl + Shift + wheel changes its variation. Type over the controls or category tabs to search names and categories; Escape clears the search. Shift-drag the 2D map right/left for X variation and up/down for Y variation; the strike point stays fixed. Tap a number to type or a CC badge to assign a controller. Drag the scene to orbit; use Camera controls to zoom on touch screens.</p><p>Search names and categories in the current bell and its microphones, or toggle All slots. Teal superscripts identify the source slot. X/Y and velocity in the performance dock are local audition settings; incoming MIDI keeps its own aim.</p></details>`;
- const node=plugin.audioNode,info=await node.getParameterInfo(),entries=knobGroups(info,pairs),abort=new AbortController();
+ const node=plugin.audioNode,info=visibleParameters(await node.getParameterInfo(),await node.editorRequest('presentation')),entries=knobGroups(info,pairs),abort=new AbortController();
  const on=(target,type,fn,opts={})=>target.addEventListener(type,fn,{...opts,signal:abort.signal});
  const $=selector=>root.querySelector(selector),portrait=matchMedia('(max-width:900px) and (orientation:portrait)');
- let view,keyboard,keyConfig,layout,values=[],category='All',selection=-1,slotSignature='',disposed=false;
- const widgets=new Map(),dockWidgets=new Map();
+ let view,keyboard,keyConfig,studio,layout,values=[],category='All',selection=-1,slotSignature='',disposed=false;
+ const widgets=new Map(),dockWidgets=new Map(),studioWidgets=new Map();
  const memory=cameraMemory(()=>view,()=>refresh(),portrait,on);
  const categoryIds=new Map(),categoryFilters={'FX':/\bfx\b|reverb|echo|delay|filter|compress|drive|wet|dry|chorus|flanger|phaser|limiter|equaliz|gain/i,'Model / I/O':/model|enable|output|channel|quality|physical|sympathetic|vibration|microphone/i};
  let prefs={collapsed:false,width:48,height:430,searchAll:true};
  try{const saved=JSON.parse(localStorage.getItem(preferenceKey));if(saved){prefs={collapsed:!!saved.collapsed,width:clamp(Number(saved.width)||48,30,65),height:clamp(Number(saved.height)||430,280,700),searchAll:saved.searchAll!==false};}}catch{}
  const save=()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(prefs));}catch{}};
- const updateWidgets=()=>{for(const bank of [widgets,dockWidgets])for(const [id,list]of bank)for(const w of list)w.update(values[id]);};
+ const updateWidgets=()=>{for(const bank of [widgets,dockWidgets,studioWidgets])for(const [id,list]of bank)for(const w of list)w.update(values[id]);studio?.update();};
  const set=(id,value)=>{const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);values[id]=value;updateWidgets();const changes={[id]:{id,value,normalized:false}},preset=catalog.malletPresets?.[id];if(preset){values[preset.target]=preset.values[value];changes[preset.target]={id:preset.target,value:values[preset.target],normalized:false};updateWidgets();}node.setParameterValues(changes).catch(options.report);};
  const action=(id,value=0,other=0)=>{view.editor._pulso_ui_action(id,value,other);refresh();};
  const cc=createCCAssignment(root,{info,read:id=>view?.editor._pulso_ui_cc(Number(id))??-2,assign:async(id,number)=>{view.editor._pulso_ui_assign_cc(Number(id),number);await view.update();updateWidgets();},report:options.report});
@@ -67,7 +69,7 @@ export default async function mountFoundry(plugin,root,options={}){
   }
   return card;}
  function cancelWidgets(bank){for(const list of bank.values())for(const w of list)w.cancel();bank.clear();}
- function inExtra(id,name){const n=Number(id);return n>=layout.parameterCount&&((name==='FX'?n<catalog.fxEnd:n>=catalog.modelStart)||categoryFilters[name].test(info[id].label));}
+ function inExtra(id,name){const n=Number(id),end=catalog.studio?.modelEnd??catalog.modelStart;return n>=layout.parameterCount&&n<end&&((name==='FX'?n<catalog.fxEnd:n>=catalog.modelStart)||categoryFilters[name].test(info[id].label));}
  function owner(id){const match=info[id]?.label.match(/^(Bell|Slot|Pickup) (\d+) /);return match?{slot:Number(match[2])-1,mic:match[1]==='Pickup'}:null;}
  function searchable(id){const own=owner(id);return !own||(own.slot<layout.count&&(prefs.searchAll||own.slot===layout.bell));}
  function matches(){
@@ -82,11 +84,11 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  function draw(){
   if(!layout)return;cancelWidgets(widgets);$('.knobs').replaceChildren();
-  const library=category==='Library'&&!$('input[type=search]').value;
-  $('.library-panel').hidden=!library;$('.knobs').hidden=library;
+  const query=$('input[type=search]').value.trim(),library=category==='Library'&&!query,studioPage=category==='Model / I/O'&&!query;
+  $('.library-panel').hidden=!library;$('.knobs').hidden=library||studioPage;studio?.setActive(studioPage);root.classList.toggle('studio-active',studioPage);
   $('.controls-heading h2').textContent=category;
   for(const button of root.querySelectorAll('[data-category]'))button.setAttribute('aria-pressed',String(button.dataset.category===category));
-  const query=$('input[type=search]').value.trim(),found=library?[]:matches();
+  const found=library||studioPage?[]:matches();
   $('.clear-search').disabled=!query;$('.search-feedback').hidden=!query;$('.search-feedback').textContent=query?(found.length?`${found.length} controls · ${prefs.searchAll?'all bells and microphones':'Bell '+(layout.bell+1)+' and its microphones'}`:'No matching controls. Try a name or category, such as FX.') : '';
   if(library)return;
   $('.search-scope').setAttribute('aria-pressed',String(prefs.searchAll));$('.search-scope').textContent=prefs.searchAll?'All slots':'Current';$('.search-scope').title=prefs.searchAll?'Search all bells and microphones':'Search the current bell and its microphones';
@@ -101,6 +103,7 @@ export default async function mountFoundry(plugin,root,options={}){
  for(const name of extraGroups)more.firstElementChild.nextElementSibling.add(new Option(name,name));nav.append(more);
  on(more.querySelector('select'),'change',e=>{if(e.target.value)choose(e.target.value);});
  for(const button of root.querySelectorAll('[data-group]'))on(button,'click',()=>choose(button.dataset.group));
+ for(const button of root.querySelectorAll('[data-studio]'))on(button,'click',()=>{choose('Model / I/O');studio.show(button.dataset.studio);});
  for(const button of root.querySelectorAll('[data-action]'))on(button,'click',()=>action(Number(button.dataset.action),Number(button.dataset.value)||0));
  for(const button of root.querySelectorAll('[data-preset]'))on(button,'click',()=>document.getElementById(button.dataset.preset).click());
  on($('.bell-profile'),'change',e=>action(2,Number(e.target.value)));
@@ -208,10 +211,12 @@ export default async function mountFoundry(plugin,root,options={}){
 
  let catalog={};
  function receive(next){
-  layout=next;memory.observe(next);keyConfig?.update(next);
+  layout=next;memory.observe(next);keyConfig?.update(next);studio?.update(next.studio,next.bell,next.count);
   if(next.profiles){catalog=next;for(const p of next.profiles)$('.bell-profile').add(new Option(p.name,p.id));
    const tag=(id,name)=>{if(!categoryIds.has(id))categoryIds.set(id,new Set());categoryIds.get(id).add(name);};
    for(const [name,page]of Object.entries(groups))if(page!==null)for(const id of next.categoryIds[page]||[])tag(id,name);
+   const sections={Bodies:['radiation','sympathy','persistence','damper','rest_part','rest_x','rest_y','pressure'],Player:['hands','alternate','humanize','profiles','style','left_power','right_power','left_scatter','right_scatter','left_touch','right_touch'],Outputs:['custom_ir','route','independent_out'],Inspect:['analyzer','modes','mode']};
+   for(const [name,keys]of Object.entries(sections))for(const key of keys){const f=next.studio?.fields[key];if(f)tag(f.id,name);}
    for(const {id,depth}of entries){for(const name of Object.keys(categoryFilters))if(inExtra(id,name))tag(id,name);if(depth)for(const name of categoryIds.get(depth)||[])tag(id,name);}
   }
   const signature=JSON.stringify([next.bell,next.slots]);
@@ -225,6 +230,7 @@ export default async function mountFoundry(plugin,root,options={}){
   if(selection!==next.bell){selection=next.bell;buildDock();draw();}updateDock();
  }
  const refresh=()=>view?.editor._pulso_ui_layout(0);
+ studio=mountStudio($('.studio-panel'),{info,get:id=>values[id],set,knob:id=>knob(id,studioWidgets),clearKnobs:()=>cancelWidgets(studioWidgets),action,choose,request:(...args)=>node.editorRequest(...args),refresh:()=>view.update(),report:options.report||console.error});
  view=await mountNativeEditor(plugin,$('canvas'),{...options,sceneOnly:true,onLayout:receive,onSnapshot:snapshot=>{values=snapshot;refresh();updateWidgets();keyboard?.update();},onMidi:(s,k,v)=>{keyboard?.midi(s,k,v);options.onMidi?.(s,k,v);}});
  view.editor._pulso_ui_layout(1);memory.start();placeDock();keyboard=mountPiano(root,view,plugin.descriptor.name,{configureOnKey:true});keyConfig=mountKeyConfig(root,view,action,on,()=>keyboard.release());refresh();
  // Cover the stage without stretching the native projection. The visible crop
@@ -245,6 +251,6 @@ export default async function mountFoundry(plugin,root,options={}){
  }
  splitter('.width-divider','width',30,65,2,e=>e.clientX/$('.foundry-workspace').clientWidth*100);splitter('.height-divider','height',280,700,20,e=>e.clientY);
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
- on(window,'blur',()=>{endAim();keyboard.release();for(const bank of [widgets,dockWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
- return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();keyConfig.dispose();sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
+ on(window,'blur',()=>{endAim();keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
+ return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();keyConfig.dispose();studio.dispose();sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
 }
