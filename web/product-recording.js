@@ -2,13 +2,13 @@
 import {panelUI,downloadFile,syncFiles} from './product-panel-ui.js';
 export function mountRecording(host,options){
  const {get,set,action,choose,editor,report}=options,ui=panelUI(host,options),{el,on,button,row,note,toggle,choice,select,dial}=ui;
- const names=['Strip','Mics','Shape','Space','Compare'];let data,slot=0,section=0,active=false,stamp='',busy=false;
+ const names=['Strip','Mics','Shape','Space','Compare'];let data,slot=0,section=0,active=false,stamp='',busy=false,fileMessage='';
  const fields=()=>data.fields,f=key=>fields()[key],v=key=>Number(get(f(key).id)||0);
  const presetPath=()=>`${editor().ENV.HOME}/.pulso-recording-v1-${data.section}-${data.recall}.txt`;
  const refresh=()=>{stamp='';render();};
  function status(text){const s=host.querySelector('.recording-status');if(s)s.textContent=text;}
- async function persist(fn){if(busy)return;busy=true;try{fn();await syncFiles(editor());}catch(e){report(e);status(e.message);}finally{busy=false;}}
- async function importPreset(file){if(!file)return;try{if(file.size>65536)throw Error('Choose a recording preset smaller than 64 KiB.');const fs=editor().FS,path=presetPath(),prior=fs.analyzePath(path).exists?fs.readFile(path):null;fs.writeFile(path,new Uint8Array(await file.arrayBuffer()));action(45);if(data.message!=='Preset loaded'){if(prior)fs.writeFile(path,prior);else fs.unlink(path);throw Error(data.message);}await syncFiles(editor());}catch(e){report(e);status(e.message);}}
+ async function persist(fn){if(busy)return;fileMessage='';busy=true;try{fn();await syncFiles(editor());}catch(e){report(e);fileMessage=e.message;status(fileMessage);}finally{busy=false;}}
+ async function importPreset(file){if(!file)return;fileMessage='';try{if(file.size>65536)throw Error('Choose a recording preset smaller than 64 KiB.');const fs=editor().FS,path=presetPath(),prior=fs.analyzePath(path).exists?fs.readFile(path):null;fs.writeFile(path,new Uint8Array(await file.arrayBuffer()));action(45);if(data.message!=='Preset loaded'){if(prior)fs.writeFile(path,prior);else fs.unlink(path);throw Error(data.message);}await syncFiles(editor());}catch(e){report(e);fileMessage=e.message;status(fileMessage);}}
  function render(){
   ui.reset();if(!active||!data)return;stamp=`${slot}:${section}:${data.secondary}`;
   const header=el('header','studio-header'),tools=row();header.append(el('h2','',`MIC + FX / ${String(slot+1).padStart(2,'0')}`));tools.append(toggle(f('match').id,'Level match'),toggle(f('bypass').id,'Bypass FX'),button('Close',()=>choose('All')));header.append(tools);host.append(header,ui.tabs(names,section,show,'Recording panels'));
@@ -44,7 +44,7 @@ export function mountRecording(host,options){
   if(!active||!data)return;ui.update();for(const key of host.querySelectorAll('[data-bank]'))key.setAttribute('aria-pressed',String(Number(key.dataset.bank)===data.bank));
   const shape=host.querySelector('.recording-polar'),p=data.polar;if(shape&&p){const paths=['',''];for(let i=1;i<p.points.length;i++){const a=p.points[i-1],b=p.points[i];paths[a[2]<0?1:0]+=`M${120+a[0]*96} ${120+a[1]*96}L${120+b[0]*96} ${120+b[1]*96}`;}shape.querySelector('.polar-positive').setAttribute('d',p.enabled?paths[0]:'');shape.querySelector('.polar-negative').setAttribute('d',p.enabled?paths[1]:'');const dot=shape.querySelector('.polar-capsule');dot.setAttribute('cx',120+p.capsule[0]*90);dot.setAttribute('cy',120+p.capsule[1]*90);dot.style.opacity=p.enabled?'1':'0';shape.querySelector('.polar-state').textContent=p.enabled?(data.secondary?'Mic B':'Mic A'):(data.secondary?'Mic B is off':'Classic pickup');shape.dataset.enabled=p.enabled;}
   const time=data.pages['3-0'][5]?.id;for(const card of host.querySelectorAll('.knob')){const disabled=card.dataset.base===time&&v('sync')!==0;card.classList.toggle('control-inactive',disabled);for(const input of card.querySelectorAll('button,input'))input.disabled=disabled;}
-  const character=host.querySelector('select[aria-label="Room character"]');if(character)character.disabled=!!v('custom_ir');status(section===4?data.message:'');
+  const character=host.querySelector('select[aria-label="Room character"]');if(character)character.disabled=!!v('custom_ir');status(fileMessage||(section===4?data.message:''));
  }
  function show(index){section=typeof index==='string'?names.indexOf(index):index;if(section<0)section=0;stamp='';render();}
  return {show,setActive(value){if(active===value)return;active=value;host.hidden=!value;stamp='';render();},update(next,currentSlot){if(next)data=next;if(currentSlot!==undefined)slot=currentSlot;if(!active)return;if(stamp!==`${slot}:${section}:${data?.secondary}`)render();else update();},dispose(){ui.dispose();}};

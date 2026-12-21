@@ -7,7 +7,7 @@ calibration arrays, routing data and meters stay out of generic knobs and search
 
 | Native area | HTML location | Behavior |
 | --- | --- | --- |
-| Play, Shell, Mallet, Mix, Mount, Metal | Main categories; Metal is labeled Condition | Existing canonical knobs, plus Reset shell |
+| Play, Shell, Mallet, Mix, Mount, Metal | Main categories; native names; search also accepts Condition and Microphones | Existing canonical knobs, plus Reset shell |
 | Player | Player → Hands and humanization | Existing global player controls and the structured Studio Player panel |
 | Studio Bodies / Contact / Player / Outputs / Inspect | Model and I/O toolbar | Existing structured panels, native recording presets, imported IR, live spectrum and illustrative modes |
 | Mic + FX Strip | FX → Strip | Selected bell's pickup, filter, tone, compression, reverb and echo |

@@ -3,19 +3,25 @@ import {panelUI,downloadFile,syncFiles} from './product-panel-ui.js';
 import {createKnob} from './knob.js';
 export function mountWorkbench(host,options){
  const {get,set,action,choose,editor,report}=options,ui=panelUI(host,options),{el,on,button,row,note,select,dial}=ui;
- let data,slot=0,count=0,active=false,section='Library',stamp='',stepWidgets=[],busy=false;
+ let data,slot=0,count=0,active=false,section='Library',stamp='',stepWidgets=[],busy=false,fileMessage='';
  const $=q=>host.querySelector(q),path=(fit=false)=>`${editor().ENV.HOME}/.foundry/${fit?'fit':'kit'}${data.slot}.txt`;
  const arrangeControl=id=>data.choices[id]?select(data.choices[id].label,data.choices[id].choices,()=>get(id),n=>set(id,n)):dial({id});
  const status=text=>{const s=$('.work-status');if(s)s.textContent=text;};
  function midi(live=false){action(62,live?1:0);downloadFile(editor().foundryDownload,`foundry-${live?'take':'groove'}.mid`,'audio/midi');}
- async function persist(fn){if(busy)return;busy=true;try{await fn();await syncFiles(editor());}catch(e){report(e);status(e.message);}finally{busy=false;}}
+ async function persist(fn){if(busy)return;fileMessage='';busy=true;try{await fn();await syncFiles(editor());}catch(e){report(e);fileMessage=e.message;status(fileMessage);}finally{busy=false;}}
  function confirm(label,fn){const line=$('.work-confirm');line.replaceChildren(el('span','',label),button('Confirm',()=>{line.hidden=true;fn();}),button('Cancel',()=>line.hidden=true));line.hidden=false;line.querySelector('button').focus();}
  async function importKit(file,fit){if(!file)return;await persist(async()=>{
   if(file.size>2097152)throw Error('Choose a kit or measured-mode file smaller than 2 MiB.');const fs=editor().FS,p=path(fit);fs.mkdirTree(`${editor().ENV.HOME}/.foundry`);const prior=fs.analyzePath(p).exists?fs.readFile(p):null;fs.writeFile(p,new Uint8Array(await file.arrayBuffer()));action(61,fit?3:2);
   if(data.message!==(fit?'Measured modes loaded':'Kit loaded')){if(prior)fs.writeFile(p,prior);else fs.unlink(p);throw Error(data.message);}
  });}
  function upload(label,fit){const input=el('input');input.type='file';input.accept='.txt';input.hidden=true;input.setAttribute('aria-label',label);on(input,'change',()=>{const file=input.files[0];input.value='';if(file)confirm(fit?'Apply shared measured modes?':'Replace the current kit with this file?',()=>importKit(file,fit));});const r=row();r.append(button(label,()=>input.click()),input);return r;}
- function numberKnob(label,key,min,max,unit,fn){const id='step-'+key,info={[id]:{id,label,minValue:min,maxValue:max,defaultValue:min,discreteStep:1,units:unit}};return createKnob({id,info,get:()=>data.cells?.[data.cell]?.[key]??min,set:(_,n)=>fn(n),register:(_,w)=>stepWidgets.push([key,w])});}
+ function numberKnob(label,key,min,max,unit,fn){
+  const id='step-'+key,info={[id]:{id,label,minValue:min,maxValue:max,defaultValue:min,discreteStep:1,units:unit}};
+  const card=createKnob({id,info,get:()=>data.cells?.[data.cell]?.[key]??min,set:(_,n)=>fn(n),register:(_,w)=>stepWidgets.push([key,w])});
+  on(card,'wheel',e=>{if(!e.ctrlKey||e.deltaY===0)return;e.preventDefault();e.stopPropagation();if(!e.shiftKey)fn((data.cells?.[data.cell]?.[key]??min)-Math.sign(e.deltaY));},{passive:false});
+  return card;
+ }
+
  function render(){
   for(const [,w]of stepWidgets)w.cancel();stepWidgets=[];ui.reset();if(!active||!data)return;stamp=`${section}:${slot}:${count}:${Math.floor(slot/4)}`;
   const header=el('header','studio-header');header.append(el('h2','',section.toUpperCase()),button('Close',()=>choose('All')));host.append(header);
@@ -64,7 +70,7 @@ export function mountWorkbench(host,options){
    $('.work-learn').textContent=data.learn===-1?'MIDI learn':'Cancel MIDI learn';$('.work-learn').setAttribute('aria-pressed',String(data.learn!==-1));$('.work-exploded').setAttribute('aria-pressed',String(data.exploded));$('.work-height').textContent=`Key height · ${data.keyHeight} px`;$('.work-record').textContent=data.recording?'Stop and save take':'Record MIDI take';$('.work-record').setAttribute('aria-pressed',String(data.recording));$('.take-count').textContent=`${data.takeCount} recorded hits`;
   }
   for(const meter of host.querySelectorAll('meter[data-bell]'))meter.value=(Number(get(data.meters.bells[meter.dataset.bell])||0)>>(6*Number(meter.dataset.band)))&63;
-  status(data.message);
+  status(fileMessage||data.message);
  }
- return {show(name){section=name;stamp='';render();},setActive(value){if(active===value)return;active=value;host.hidden=!value;render();},update(next,currentSlot,currentCount){if(next)data=next;if(currentSlot!==undefined)slot=currentSlot;if(currentCount!==undefined)count=currentCount;if(!active)return;if(stamp!==`${section}:${slot}:${count}:${Math.floor(slot/4)}`)render();else update();},dispose(){for(const [,w]of stepWidgets)w.cancel();ui.dispose();}};
+ return {show(name){section=name;fileMessage='';stamp='';render();},setActive(value){if(active===value)return;active=value;host.hidden=!value;render();},update(next,currentSlot,currentCount){if(next)data=next;if(currentSlot!==undefined)slot=currentSlot;if(currentCount!==undefined)count=currentCount;if(!active)return;if(stamp!==`${section}:${slot}:${count}:${Math.floor(slot/4)}`)render();else update();},dispose(){for(const [,w]of stepWidgets)w.cancel();ui.dispose();}};
 }
