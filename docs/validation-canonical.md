@@ -17,7 +17,7 @@ This branch implements the cleanup; it is not a published release.
 
 ## Capture stress measurements
 
-Two seconds of sustained playing, both physical A/B microphones on every bell, optimized C++ build on the execution host. These are wall-clock observations, not portable performance guarantees.
+Two seconds of sustained playing, both physical A/B microphones on every bell, C++ build on the execution host. The first measurement uses `-O2` without fast math. These are wall-clock observations, not portable performance guarantees.
 
 | Bells | Sample rate | Render time | Fraction of one CPU |
 | --- | --- | --- | --- |
@@ -26,6 +26,17 @@ Two seconds of sustained playing, both physical A/B microphones on every bell, o
 | 4 | 96 kHz | 433 ms | 21.6% |
 | 13 | 96 kHz | 2,150 ms | 107.5% |
 
-The initial cross-pickup implementation exceeded 230% for 13 bells at 48 kHz. Interleaved history, settled coefficient handling and one effective distant ray reduced that cost substantially. The full 13-bell/A+B/96 kHz case still exceeds real-time on this host and is an open release blocker. Do not describe that configuration as supported in real time based on this branch.
+The initial cross-pickup implementation exceeded 230% for 13 bells at 48 kHz. Interleaved history, settled coefficient handling and one effective distant ray reduced that cost substantially.
+
+Repeating with the native release flags (`-O3 -ffast-math -mtune=generic -msse -msse2 -mfpmath=sse`, plus section splitting) measured:
+
+| Bells | Sample rate | Render time | Fraction of one CPU |
+| --- | --- | --- | --- |
+| 4 | 48 kHz | 200 ms | 10.0% |
+| 13 | 48 kHz | 908 ms | 45.4% |
+| 4 | 96 kHz | 527 ms | 26.3% |
+| 13 | 96 kHz | 1,884 ms | 94.2% |
+
+The full 13-bell/A+B/96 kHz case narrowly meets real time with native release optimization on this host, but exceeds it in the conservative build. Its limited headroom is an open release gate; these measurements do not establish deadline safety, Wasm throughput, or a supported mobile configuration.
 
 Before release: complete Android Chrome playback under UI interaction; portrait, landscape and collapsed-stage review; DAW/platform builds; and maximum-kit capture optimization or an explicitly reviewed supported performance envelope. Keep the PR in draft until these gates are resolved. Common must merge first; Foundry pins its reviewed commit in both the submodule and dependency manifest.
