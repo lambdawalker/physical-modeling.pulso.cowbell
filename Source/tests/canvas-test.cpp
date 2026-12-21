@@ -51,6 +51,13 @@ int main(){
     }
     Workshop w;
     Pose p;
+    // Fresh/reset framing includes every capsule across the default rack at
+    // its physical distance; subsequent user camera changes remain explicit.
+    w.scene(p);Mesh fresh;fresh.build(p);bool capsule=false;
+    for(std::size_t i=0;i<fresh.triangles.size();++i)if(fresh.articulation(i)>=100){
+        capsule=true;assert(std::abs(fresh.triangles[i].x)<ui::stage.w*.5f-8);
+    }
+    assert(capsule);
     for(Canvas size:{Canvas{840,600},Canvas{1344,960},Canvas{1491,923}}){
         w.page=0;
         display.paint(size,w,p,-1,true);
