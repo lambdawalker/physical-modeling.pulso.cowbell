@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Called by the real-engine layout test, including its CI browser run.
-const assert=require('node:assert/strict');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 module.exports=async function ergonomics(page){
  await require('./test-camera.cjs')();
  const waitReady=()=>page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready',null,{timeout:60000});
@@ -28,6 +28,7 @@ module.exports=async function ergonomics(page){
  assert.equal(await page.locator('.key-config-strip').count(),0,'Keys have no separate edit-button strip');
  const key=page.locator('.piano button[data-midi="60"]'),dialog=page.locator('.execution-profile-dialog');
  const editor=page.frameLocator('iframe[title="Execution profile editor"]');
+ const profileShot=async(name,target)=>{if(!process.env.SCREENSHOT_DIR)return;fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await editor.locator('#editor').evaluate(el=>{el.scrollTop=0;document.scrollingElement.scrollTop=0;const content=document.querySelector('.editor-body');if(content)content.scrollTop=0;});if(target)await editor.locator(target).scrollIntoViewIfNeeded();await dialog.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'foundry-profile-controls-'+name+'.png')});};
  await key.scrollIntoViewIfNeeded();await key.click({modifiers:['Control']});await dialog.waitFor();
  await editor.locator('#profile').selectOption('p1');await editor.locator('#bell').selectOption('2');
  const keyBefore=await page.evaluate(()=>testNode.getParameterValues(false));
@@ -36,6 +37,12 @@ module.exports=async function ergonomics(page){
  await editor.getByLabel('X position value',{exact:true}).fill('88');await editor.getByLabel('X position value',{exact:true}).press('Tab');
  const source=editor.getByRole('combobox',{name:'Velocity source'}),contact=editor.locator('.knob-card[data-id="contactPoint"]');
  assert.equal(await editor.locator('#strike-knobs select').count(),1,'Velocity source stays a dropdown');
+ assert(await contact.evaluate(el=>el.classList.contains('pulso-knob')),'Profile fields use the same shared control as the main editor');
+ assert((await editor.locator('.knob-assignments').allTextContents()).every(text=>text===''),'Profile knobs do not render controller placeholders');
+ const velocity=editor.locator('.knob-card[data-id="velocity"]'),velocityBase=velocity.locator('.dial-inner'),velocityDepth=velocity.locator('.dial-outer');
+ await source.selectOption('midi');assert(await velocityBase.isDisabled(),'Incoming MIDI owns the base velocity');assert(!(await velocityDepth.isDisabled()),'MIDI velocity still permits independent variation');
+ const velocityVarInput=velocity.locator('.variation-readout input');await velocityVarInput.fill('20');await velocityVarInput.press('Tab');await velocityDepth.press('ArrowRight');assert.equal(await velocityVarInput.inputValue(),'21');
+
  await source.selectOption('fixed');assert.equal(await source.inputValue(),'fixed');
  await contact.locator('.dial-inner').press('Home');await contact.locator('.dial-inner').press('ArrowRight');
  assert.equal(await contact.locator('.choice-readout').textContent(),'Shoulder');
@@ -74,8 +81,8 @@ module.exports=async function ergonomics(page){
  assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),'88');assert.equal(await editor.locator('#release-curve').inputValue(),'smooth');
  assert.equal(await source.inputValue(),'fixed');assert.equal(await contact.locator('.choice-readout').textContent(),'Shoulder','Stepped Strike choices survive save/reopen');
  assert(await editor.locator('#close-toggle').isChecked());assert(await editor.locator('#withdraw-toggle').isChecked());assert.equal(await editor.getByLabel('Closing time value',{exact:true}).inputValue(),'75');assert.equal(await editor.getByLabel('Withdraw after value',{exact:true}).inputValue(),'25');
- await page.setViewportSize({width:390,height:844});
- assert(await editor.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Profile editor fits portrait without horizontal overflow');
+ await profileShot('desktop');await page.setViewportSize({width:390,height:844});
+ assert(await editor.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Profile editor fits portrait without horizontal overflow');await profileShot('phone','#strike-knobs');
  await editor.locator('#close-editor').click();await dialog.waitFor({state:'hidden'});await page.setViewportSize({width:1280,height:1000});
  // Keyboard-only editing uses the same panel, and Cancel discards changes.
  await key.focus();await key.press('Control+Enter');await dialog.waitFor();
