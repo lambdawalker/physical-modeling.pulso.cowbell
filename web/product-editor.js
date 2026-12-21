@@ -60,10 +60,19 @@ export default async function mountFoundry(plugin,root,options={}){
  try{const saved=JSON.parse(localStorage.getItem(preferenceKey));if(saved){prefs={collapsed:!!saved.collapsed,width:clamp(Number(saved.width)||48,30,65),height:clamp(Number(saved.height)||430,280,700),searchAll:saved.searchAll!==false};}}catch{}
  const save=()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(prefs));}catch{}};
  const updateWidgets=()=>{for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const [id,list]of bank)for(const w of list)w.update(values[id]);studio?.update();recording?.update();workbench?.update();};
- const set=(id,value)=>{const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);values[id]=value;updateWidgets();const changes={[id]:{id,value,normalized:false}},preset=catalog.malletPresets?.[id];if(preset){values[preset.target]=preset.values[value];changes[preset.target]={id:preset.target,value:values[preset.target],normalized:false};updateWidgets();}node.setParameterValues(changes).catch(options.report);};
+ const set=(id,value)=>{
+  const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);
+  values[id]=value;const changes={[id]:{id,value,normalized:false}},preset=catalog.malletPresets?.[id];
+  if(preset){values[preset.target]=preset.values[value];changes[preset.target]={id:preset.target,value:values[preset.target],normalized:false};}
+  // Keep the native editor's capture/save actions current during the interval
+  // before the audio snapshot echoes a drag, choice or typed value back.
+  for(const change of Object.values(changes))view?.editor._pulso_ui_parameter(Number(change.id),change.value);
+  updateWidgets();refresh();node.setParameterValues(changes).catch(options.report);
+ };
+
  const action=(id,value=0,other=0)=>{view?.editor._pulso_ui_action(id,value,other);refresh();};
  const cc=createCCAssignment(root,{info,read:id=>view?.editor._pulso_ui_cc(Number(id))??-2,assign:async(id,number)=>{view.editor._pulso_ui_assign_cc(Number(id),number);await view.update();updateWidgets();},report:options.report});
- function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:pairs[id],info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=info[id].label.replace(/^Bell \d+ /,'');
+ function knob(id,bank=widgets){id=String(id);if(!info[id])return document.createElement('span');const card=createKnob({id,depth:pairs[id],info,get:id=>values[id],set,cc,register:(id,w)=>{if(!bank.has(id))bank.set(id,[]);bank.get(id).push(w);}});card.querySelector('.knob-title').textContent=knobLabel(id);
   for(const dial of card.querySelectorAll('.dial')){
    const outer=dial.classList.contains('dial-outer'),size=outer?56:34,radius=outer?24:15.5;
    dial.querySelector('svg').setAttribute('viewBox',`0 0 ${size} ${size}`);
@@ -78,7 +87,9 @@ export default async function mountFoundry(plugin,root,options={}){
   return n>=layout.parameterCount&&n<end&&(n>=catalog.modelStart||categoryFilters[name].test(info[id].label));
  }
 
- function owner(id){const match=info[id]?.label.match(/^(Bell|Slot|Pickup) (\d+) /);return match?{slot:Number(match[2])-1,mic:match[1]==='Pickup'}:null;}
+ function owner(id){const native=layout?.panels?.owners[id];if(native)return native;const match=info[id]?.label.match(/^(Bell|Slot|Pickup) (\d+) /);return match?{slot:Number(match[2])-1,mic:match[1]==='Pickup'?'A/B':''}:null;}
+ function knobLabel(id){const own=owner(id),label=info[id].label.replace(/^(Bell|Slot|Pickup) \d+ /,'');return own&&label.endsWith(' '+(own.slot+1))?label.slice(0,-String(own.slot+1).length-1):label;}
+
  function searchable(id){const own=owner(id);return !own||(own.slot<layout.count&&(prefs.searchAll||own.slot===layout.bell));}
  function matches(){
   const query=$('input[type=search]').value.trim().toLowerCase();
@@ -106,7 +117,7 @@ export default async function mountFoundry(plugin,root,options={}){
   $('.clear-search').disabled=!query;$('.search-feedback').hidden=!query;$('.search-feedback').textContent=query?(found.length?`${found.length} controls · ${prefs.searchAll?'all bells and microphones':'Bell '+(layout.bell+1)+' and its microphones'}`:'No matching controls. Try a name or category, such as FX.') : '';
   $('.search-scope').setAttribute('aria-pressed',String(prefs.searchAll));$('.search-scope').textContent=prefs.searchAll?'All slots':'Current';$('.search-scope').title=prefs.searchAll?'Search all bells and microphones':'Search the current bell and its microphones';
   const displayOwners=!!query&&prefs.searchAll||new Set(found.map(({id})=>owner(id)?.slot).filter(x=>x!==undefined)).size>1;
-  for(const {id}of found){const card=knob(id),own=owner(id);if(displayOwners&&own){const title=card.querySelector('.knob-title');title.textContent=info[id].label.replace(/^(Bell|Slot|Pickup) \d+ /,'');const tag=document.createElement('sup');tag.className='knob-slot';tag.textContent=String(own.slot+1)+(own.mic?'B':'');tag.title=own.mic?'Bell '+(own.slot+1)+' · microphone B':'Bell '+(own.slot+1);title.append(tag);}$('.knobs').append(card);}
+  for(const {id}of found){const card=knob(id),own=owner(id);if(displayOwners&&own){const title=card.querySelector('.knob-title');title.textContent=knobLabel(id);const tag=document.createElement('sup');tag.className='knob-slot';tag.textContent=String(own.slot+1)+(own.mic||'');tag.title=own.mic?'Bell '+(own.slot+1)+' · microphone '+own.mic:'Bell '+(own.slot+1);title.append(tag);}$('.knobs').append(card);}
   $('.controls-scroll').scrollTop=0;updateWidgets();
  }
  function choose(name){if(layout?.panels?.work.compact&&name!=='Performance')action(72);if(name==='Outputs'||name==='Player controls'){studio.show(name==='Outputs'?'Outputs':'Player');name='Model / I/O';}if(['Microphones','Room','FX'].includes(name))recording.show(name==='Microphones'?'Mics':name==='Room'?'Space':'Strip');if(['Library','Arrange','Steps','System','Performance'].includes(name))workbench.show(name);category=name;$('input[type=search]').value='';more.querySelector('select').value=extraGroups.includes(name)?name:'';draw();}

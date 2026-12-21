@@ -14,7 +14,19 @@ void browserPanels(bool catalog){
     auto& p=wk.studioPanel;auto m=wk.micStrip();
     if(catalog||webCatalogBell!=wk.bell){
         webCatalogBell=wk.bell;
-        EM_ASM({Module.foundryPanels=({recording:{pages:{},fields:{}},work:{gridIds:[],chainIds:[],sections:[],strokes:[],arrange:[],meters:{bands:[],bells:[]}}});});
+        EM_ASM({Module.foundryPanels=({owners:{},recording:{pages:{},fields:{}},work:{gridIds:[],chainIds:[],sections:[],strokes:[],arrange:[],meters:{bands:[],bells:[]}}});});
+        // Parameter ownership is explicit; native labels use both "Bell N x"
+        // and "x N" conventions, and bell 1 has no prefix for its base fields.
+        auto owner=[](int id,int bell,const char* mic=""){
+            EM_ASM({Module.foundryPanels.owners[$0]=({slot:$1,mic:UTF8ToString($2)});},id,bell,mic);
+        };
+        for(int b=0;b<maxSlots;b++){
+            for(int f=0;f<stride;f++)owner(baseFor(b)+f,b,f==32||f==33?"A":"");
+            for(int f=0;f<perBell;f++)owner(part(b,f),b,f==micId||f==invertId||f==delayId?"A":"");
+            for(int f=0;f<gestureFields;f++)owner(gestureId(b,f),b);
+            auto mic=m;mic.slot=b;
+            for(int f=0;f<fx::localCount;f++)owner(p.local(mic,f),b,f<=fx::backA||f==fx::levelA||f==fx::muteA?"A":f==fx::alignTime?"A/B":"B");
+        }
         auto field=[&](const char* key,int id,const char* label,const char* const* choices=nullptr,int count=0){
             if(foundry::canonical::retired(id))return;
             EM_ASM({Module.foundryPanels.recording.fields[UTF8ToString($0)]=({id:String($1),label:UTF8ToString($2),choices:[]});},key,id,label);
