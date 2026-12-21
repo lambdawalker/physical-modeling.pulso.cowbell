@@ -261,6 +261,16 @@ int main(){
     Workshop w;
     w.a[slotsId]=maxSlots;
     w.bell=2;
+    // Capsule clearance is literal centimetres, using the same shell envelope
+    // as acoustic radiation. The bell's default axis faces its front wall.
+    for(float cm:{3.f,30.f,150.f}){
+        w.a[baseFor(2)+32]=cm;foundry::Pose pose;w.shape(pose,2);
+        const auto size=shellSize(w.values());assert(pose.pickup[0].active);
+        assert(std::abs(pose.pickup[0].position.z*9.5-(size.depth+2*size.wall)/20-cm)<.001);
+        assert(std::abs(pose.pickup[0].position.x)<1.e-6&&std::abs(pose.pickup[0].position.y)<1.e-6);
+        assert(!pose.pickup[1].active);
+    }
+    w.a[baseFor(2)+32]=30;
     auto click=[&](int x,int y){return w.click(x,y,true,[&](int i,float v){
         assert(i==baseFor(2)+6);w.a[i]=v;
     });};

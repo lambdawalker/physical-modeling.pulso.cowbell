@@ -340,8 +340,8 @@ struct Workshop {
         p.lip=p.target.face?foundry::lipOverlap(p.target,size.length,v[20],a[gestureId(b,lipRadius)],p.angle):0;
         p.slide=0;p.bloom=p.grip>0;
         p.micDistance=v[32];p.micAngle=v[33];
-        studioPanel.place(p,b,v[33],v[32],p.mic,
-            {(size.width+2*size.wall)/20,size.length/20,(size.depth+2*size.wall)/20},1/9.5,1);
+        studioPanel.placePhysical(p,b,v[33],v[32],p.mic,
+            {(size.width+2*size.wall)/20,size.length/20,(size.depth+2*size.wall)/20},1/9.5);
         p.heat=unsigned(v[39]);p.hand=50;p.wear=v[26];p.scuff=v[22];
         auto ratios=profileRatios(b);
         p.pitchRatio=ratios[0];p.decayRatio=ratios[1];
