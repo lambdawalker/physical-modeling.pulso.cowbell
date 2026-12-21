@@ -54,6 +54,10 @@ int main(){
  ch->execute(0,q,0,.8,48000);assert(ch->voices[0].bank[0].x==ringing);assert(ch->voices[0].contacts.count==0);
  for(auto& row:ch->voices[0].impacts)for(double x:row)assert(x==0);
  for(int i=0;i<4800;i++)ch->voices[0].tick(48000,1);assert(std::abs(ch->voices[0].opening.grip-.8)<1e-6);
+ // Legacy choke profiles ignored even explicitly stored zero pressure.
+ auto legacy=engine();legacy->executionData.set(ex::profileId(9,ex::Action),2);legacy->executionData.set(ex::profileId(9,ex::Grip),1);
+ assert(legacy->book().recipe(9)[ex::Grip]==100&&legacy->book().recipe(9)[ex::CloseTime]==18);
+ legacy->executionData.set(ex::profileId(9,ex::CloseOn),1);assert(legacy->book().recipe(9)[ex::Grip]==0);
  // Released motion words and migration markers must keep their exact IDs.
  for(int profile=0;profile<16;profile++)assert(ex::profileId(profile,ex::GripArea)==ex::first+ex::legacySize+profile*6+5);
  assert(ex::trimMigrationId(0)==ex::first+ex::legacySize+16*6);

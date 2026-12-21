@@ -136,10 +136,11 @@ struct Book:pm::play::Book {
    r.v[MotionSpeed]=r[Technique]==1?r[GlideSpeed]*2:0;
   }
   if(!extra->v[profileId(index,FollowThrough)-first])r.v[FollowThrough]=r[Technique]==2?80:0;
-  // Old choke assignments have no hand recipe: use a full closing hand and
-  // hold it. Explicitly saved grip/release/closing values always take priority.
-  if(r[Action])for(auto [f,value]:{std::pair{Grip,100},{ReleaseOn,0},{CloseOn,1},{CloseTime,18}})
-   if(!extra->v[profileId(index,f)-first])r.v[f]=value;
+  // Old chokes ignored their stored hand fields entirely. Preserve their
+  // stopping intent until the new hand recipe has been explicitly saved.
+  if(r[Action]&&!extra->v[profileId(index,CloseOn)-first]){
+   r.v[Grip]=100;r.v[ReleaseOn]=0;r.v[CloseOn]=1;r.v[CloseDelay]=0;r.v[CloseTime]=18;
+  }
   return r;
  }
  bool used(int p)const{

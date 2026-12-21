@@ -51,8 +51,8 @@ module.exports=async function ergonomics(page){
  await editor.locator('#close-toggle').check();await editor.getByLabel('Closing time value',{exact:true}).fill('75');await editor.getByLabel('Closing time value',{exact:true}).press('Tab');
  const coordinates=await editor.getByLabel('X position value',{exact:true}).inputValue();await editor.locator('#surface-shape').click();assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),coordinates,'Display shape preserves the strike coordinates');
  const outline=await editor.locator('#map-outline').getAttribute('points');assert(outline.split(' ')[0]!=='0,0','Actual surface narrows at the crown');
- await editor.locator('#bell-canvas').waitFor();await page.waitForTimeout(300);const revision=await editor.locator('#bell-canvas').getAttribute('data-revision');
- await editor.getByRole('button',{name:'Zoom in profile camera',exact:true}).click();await page.waitForTimeout(300);assert.notEqual(await editor.locator('#bell-canvas').getAttribute('data-revision'),revision,'Profile camera updates the live mesh');
+ await editor.locator('#bell-canvas[data-revision]').waitFor();const revision=await editor.locator('#bell-canvas').getAttribute('data-revision');
+ await editor.getByRole('button',{name:'Zoom in profile camera',exact:true}).click();await page.waitForFunction(old=>{const revision=document.querySelector('.execution-profile-dialog iframe')?.contentDocument?.getElementById('bell-canvas')?.dataset.revision;return revision&&revision!==old;},revision);
  assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'Camera and shape toggles never change saved sound parameters');
  await editor.locator('#save').click();await dialog.waitFor({state:'hidden'});
  await key.click({modifiers:['Control']});await dialog.waitFor();

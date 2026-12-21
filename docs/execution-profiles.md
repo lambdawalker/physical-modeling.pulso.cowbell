@@ -42,8 +42,8 @@ same hand. Turning either stage off preserves its settings.
 Choke applies this same envelope to the currently ringing voice without a new
 impact. It cancels pending mallet contacts and excitation, preserves the ringing
 modal state and acoustic source position, and keeps hand X/Y/area meaningful.
-There is no fixed choke decay multiplier. Old factory choke assignments default
-to full grip, 18 ms closing and hold; explicitly saved profile fields take priority.
+There is no fixed choke decay multiplier. Legacy choke assignments default to full grip, 18 ms closing and hold until the
+new hand recipe is saved; previously their stored hand fields were ignored.
 Switching Strike/Choke in a draft preserves settings: zero grip produces no hand
 damping, so use a nonzero Grip amount for a choke.
 
