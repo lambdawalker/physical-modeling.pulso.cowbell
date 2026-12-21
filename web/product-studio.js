@@ -36,7 +36,7 @@ export function mountStudio(host,{info,get,set,knob,clearKnobs,action,choose,req
   signature=JSON.stringify([slot,count,section,!!schema]);
   const header=element('header','studio-header'),title=element('h2','',`STUDIO / ${String(slot+1).padStart(2,'0')}`),tools=row();
   for(const [name,parameter]of [['Level match',schema.match],['Bypass FX',schema.bypass]]){const b=button(name,()=>set(parameter,get(parameter)?0:1));b.dataset.toggle=parameter;b.setAttribute('aria-pressed',String(!!get(parameter)));tools.append(b);}
-  tools.append(button('Close',()=>choose('All'),'studio-close'));header.append(title,tools);host.append(header);
+  const close=button('Close',()=>choose('All'),'studio-close');close.setAttribute('aria-label','Close Studio');tools.append(close);header.append(title,tools);host.append(header);
   const nav=element('div','studio-tabs');nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Studio panels');
   for(const name of tabs){const b=button(name,()=>show(name));b.setAttribute('role','tab');b.id='studio-tab-'+name.toLowerCase();b.setAttribute('aria-controls','studio-content');b.setAttribute('aria-selected',String(section===name));b.tabIndex=section===name?0:-1;
    on(b,'keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(tabs.indexOf(name)+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;show(tabs[next]);host.querySelector('[role=tab][aria-selected=true]').focus();});nav.append(b);}

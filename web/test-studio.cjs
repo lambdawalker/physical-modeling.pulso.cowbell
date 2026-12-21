@@ -63,6 +63,6 @@ module.exports=async function studio(page){
  await page.selectOption('#view','html');await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
  assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),values,'Switching views retains Studio and hidden profile state');
  await page.getByRole('button',{name:'I/O',exact:true}).click();assert.equal(await panel.getByRole('tab',{name:'Outputs'}).getAttribute('aria-selected'),'true');
- await panel.getByRole('button',{name:'Close',exact:true}).click();assert(!(await panel.isVisible()));
+ await panel.getByRole('button',{name:'Close Studio',exact:true}).click();assert(!(await panel.isVisible()));
  console.log(JSON.stringify({studioPanels:true,hiddenStateFiltered:true,nativePresets:true,auxiliaryPad:true,impulseImport:true,liveSpectrum:true,animatedModes:true,mobileStudio:true,sharedState:true}));
 };
