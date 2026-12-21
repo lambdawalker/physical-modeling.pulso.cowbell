@@ -19,6 +19,10 @@ module.exports=async function studio(page){
  await page.getByRole('button',{name:'Model',exact:true}).click();await panel.waitFor();
  assert.equal(await panel.getByRole('tab').count(),5);assert.equal(await panel.getByRole('tab',{name:'Bodies'}).getAttribute('aria-selected'),'true');
  await assertVisiblePolicy();
+ const tabColor=name=>panel.getByRole('tab',{name,exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor);
+ assert.notEqual(await tabColor('Bodies'),await tabColor('Contact'),'Selected Studio tabs retain the theme highlight');
+ const radiation=panel.getByRole('button',{name:'Radiation',exact:true}),originalColor=await radiation.evaluate(el=>getComputedStyle(el).backgroundColor);await radiation.click();
+ await page.waitForFunction(color=>[...document.querySelectorAll('.studio-toggle')].some(el=>el.textContent==='Radiation'&&getComputedStyle(el).backgroundColor!==color),originalColor);await radiation.click();
  const dialStyle=await panel.locator('.dial').first().evaluate(el=>{const s=getComputedStyle(el);return {padding:s.padding,border:s.borderTopWidth,background:s.backgroundColor};});
  assert.deepEqual(dialStyle,{padding:'0px',border:'0px',background:'rgba(0, 0, 0, 0)'},'Studio knobs keep the shared dial styling');
  await screenshot('bodies-desktop');

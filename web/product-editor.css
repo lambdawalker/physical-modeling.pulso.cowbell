@@ -82,7 +82,7 @@ body.foundry-html main{max-width:1184px;padding:12px 16px 20px;display:grid;grid
 .studio-header h2{font:600 15px 'Instrument Sans',sans-serif;letter-spacing:.07em;color:var(--teal,#44e2cd);margin:0;white-space:nowrap}
 .studio-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .studio-header .studio-row{flex:1;justify-content:flex-end;gap:5px}
-.foundry-instrument .studio-panel button:not(.dial):not(.cc-badge){font:600 12px 'Instrument Sans',sans-serif;min-height:34px;padding:7px 10px;border:1px solid #383d3e;border-radius:6px;background:#252a2e;color:#e3e2e6;white-space:normal}
+.foundry-instrument .studio-panel button:where(:not(.dial,.cc-badge)){font:600 12px 'Instrument Sans',sans-serif;min-height:34px;padding:7px 10px;border:1px solid #383d3e;border-radius:6px;background:#252a2e;color:#e3e2e6;white-space:normal}
 .foundry-instrument .studio-panel button[aria-pressed=true],.foundry-instrument .studio-panel [role=tab][aria-selected=true]{background:var(--teal,#44e2cd);border-color:var(--teal,#44e2cd);color:#073b35}
 .studio-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:18px}
 .foundry-instrument .studio-tabs button{min-width:0;padding:8px 3px;font-size:12px}
