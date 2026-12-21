@@ -54,7 +54,6 @@ struct Voice {
     double impacts[512][16]={};
     unsigned cursor=0;
     double coupling[16]={}, damping[16]={};
-    double choke=1;
     // Each instance has a reproducible gesture sequence, independent of block size.
     uint32_t seed=0x7a5193du;
     double drift=0;
@@ -70,7 +69,6 @@ struct Voice {
     bool nativeBarrio()const{return bells[profile].barrio&&!(p[36]&&measurement[1]>0);}
     void damp(int note,double rate){
         lastNote=note;
-        if(note==60){for(auto& d:damping)d=choke;return;}
         double mountLoss=mountFor(profile,ext)==0?(ext[tensionId]-45)*.024+(ext[padId]-35)*.014:
             mountFor(profile,ext)==1?1.5:-.65;
         // The fitted losses already include most of the player's hand damping.
@@ -148,7 +146,6 @@ struct Voice {
             std::sqrt(stock/(shellSize(p).stock()*mat.density));
         const double hz=displayed(0,p[0],profile)*tuneScale,seconds=displayed(1,p[1],profile)*timeScale;
         prevHz=p[0]; prevDecay=p[1]; prevRate=rate;
-        choke=std::exp(-6.907755/(rate*.018));
         for(unsigned i=0;i<16;++i) {
 
             auto& r=bank[i];
@@ -215,26 +212,24 @@ struct Voice {
     }
     void strike(int note,double velocity,double rate,bool=false) {
         using namespace foundry::execution;
-        awake=int(rate*8);contacts={};nextContact=contactAge=0;bounce=0;age=0;
+        Recipe q;for(int f=0;f<Fields;f++)q.v[f]=specs[f].initial;
+        if(execution)q=*execution;
+        else if(note==60){q.v[Grip]=100;q.v[ReleaseOn]=0;q.v[CloseOn]=1;q.v[CloseTime]=18;}
+        const double previousGrip=opening.active?std::clamp(opening.grip+hand,0.,1.):0;
+        contacts={};nextContact=contactAge=0;bounce=0;
+        handX=q[GripX];handY=q[GripY];handAreaValue=q[GripArea];gripOffset=hand=0;
+        opening.start(q,previousGrip);
         if(note==60){
-            opening={};point=lastContact={};contactBand.remaining=0;hitCode=((hitCode^1024u)&1024u)|(4u<<7);damp(60,rate);
+            contactBand.remaining=0;hitCode=((hitCode^1024u)&1024u)|(4u<<7);damp(56,rate);
             for(auto& frame:impacts)for(double& f:frame)f=0;
             return;
         }
-        Recipe q;
-        for(int f=0;f<Fields;f++)q.v[f]=specs[f].initial;
-        if(execution)q=*execution;
+        awake=int(rate*8);age=0;
         if(!point.face)point={foundry::Areas::front,64,static_cast<unsigned char>(q[Y])};
         lastVelocity=velocity;gripOffset=0;
         contactAngle=q[Angle]*pi/180.;
         contactHardness=std::clamp(.01*p[2]-responseModel.soft,0.,1.);
         contactHardness=std::clamp(contactHardness*(1-.004*p[22]),0.,1.);
-        handX=q[GripX];handY=q[GripY];handAreaValue=q[GripArea];
-        opening.active=true;opening.elapsed=0;opening.initial=opening.grip=q[Grip]*.01;
-        opening.final=q[ReleaseOn]?opening.initial*q[GripRemaining]*.01:opening.initial;
-        opening.delay=q[ReleaseDelay]*.001;opening.duration=q[Release]*.001;opening.curve=q[ReleaseCurve];
-        if(!q[ReleaseOn])opening.delay=opening.duration=0;
-        if(q[ReleaseOn]&&!q[Release]&&!q[ReleaseDelay])opening.grip=opening.final;
         energy=velocity*velocity*p[37]*.01;
         response=unsigned(contactHardness*255+.5)|(unsigned(q[Grip]*2.55+.5)<<8)|(128u<<16);
         ring=unsigned(p[0]*tuneScale+.5)|(unsigned(p[1]*timeScale*1000+.5)<<10);
@@ -252,6 +247,7 @@ struct Voice {
         pm::engines::strike::ContactMotion motion;
         motion.normalSpeed=2*velocity;motion.tangentialSpeed=q[MotionSpeed]*.01;
         motion.direction=q[MotionDirection]*pi/180.;motion.followThrough=q[FollowThrough];
+        if(q[WithdrawOn]){motion.withdrawAfter=q[WithdrawDelay]*.001;motion.withdrawal=q[WithdrawAcceleration];}
         motion.restitution=p[21]*.0085;motion.friction=contactFriction;motion.contactTime=compression;
         contacts=pm::engines::strike::resolveContacts(motion);
         rise=riseLength=int(rate*(nativeBarrio()?.020-.008*bodyWeight():.001));
@@ -514,8 +510,11 @@ struct Engine {
         resolveMalletPresets();
         auto& voice=voices[b];
         if(studio.rate!=rate)studio.begin(rate);
-        if(q[Action]){voice.strike(60,0,rate);return;}
         auto& rng=randomizer[b];displacement.select(book().mode());
+        if(q[Action]){
+            for(int f:{Grip,Release})q.set(f,rng.apply(q[f],specs[f].low,specs[f].high,q[specs[f].variation]));
+            voice.execution=&q;voice.strike(60,0,rate);voice.execution=nullptr;return;
+        }
         voice.player=studio.perform(b,true);voice.responseModel=studio.emitters[b].response;
         // One player stage: unique fatigue/momentum/accent controls join the
         // shared hand/style result here, before a single velocity variation.

@@ -34,6 +34,16 @@ int main(){
         const auto point=e.draft.recipe[execution::X];
         {pm::ui::DialModifiers shift(true);e.down(150,350,false,editor.input,book,write);e.move(170,330,book,write);e.drag=-1;}
         assert(e.draft.recipe[execution::X]==point&&e.draft.recipe[execution::XVar]>before[execution::XVar]);
+        const int anchorX=e.draft.recipe[execution::X];e.surfaceShape=true;
+        for(int face=0;face<3;face++)for(double y:{0.,.25,.75,1.})for(double x:{0.,.25,.5,1.}){
+            const double shown=execution::SurfaceMap::project(face,x,y,true);
+            assert(std::abs(execution::SurfaceMap::inverse(face,shown,y,true)-x)<1e-6);
+        }
+        display.paint({1120,800},editor,camera,-1,true);const auto revision=e.sceneRevision;const auto previous=e.cameraYaw;
+        e.down(e.viewport.cx(),e.viewport.cy(),false,editor.input,book,write);e.move(e.viewport.cx()+24,e.viewport.cy()+12,book,write);e.drag=-1;
+        display.paint({1120,800},editor,camera,-1,true);assert(e.cameraYaw!=previous&&e.sceneRevision>revision&&e.draft.recipe[execution::X]==anchorX);
+        const auto zoom=e.cameraZoom;e.scroll(e.viewport.cx(),e.viewport.cy(),1,false,false,book);assert(e.cameraZoom>zoom);
+        e.down(e.viewport.cx(),e.viewport.cy(),true,editor.input,book,write);assert(e.audition);e.audition=false;
         e.type(27,editor.input,book,write);assert(e.open());e.type(27,editor.input,book,write);assert(!e.open());
     }
     Workshop w;
@@ -73,7 +83,7 @@ int main(){
     // Focus each area and round-trip a scaled screen pixel through the
     // same picker used by SDL, Cairo and the portable plug-in editor.
     for(auto button:{ui::frontView,ui::bendView,ui::sideView}){
-        auto f=button.x==ui::frontView.x?Areas::front:button.x==ui::bendView.x?Areas::bend:Areas::side;
+        auto f=button.y==ui::frontView.y?Areas::front:button.y==ui::bendView.y?Areas::bend:Areas::side;
         assert(w.stageControl(p,button.cx(),button.cy())&&!w.rack);
         auto knob=pm::ui::auditionDial().knob;
         assert(w.stageControl(p,knob.cx(),knob.cy()));

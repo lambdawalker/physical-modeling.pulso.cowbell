@@ -3,6 +3,7 @@
 #include "vendor/pulso/common/include/pm/ui/studio.hpp"
 #include "StrikePanel.hpp"
 #include "ExecutionEditor.hpp"
+#include "SurfacePad.hpp"
 #include "Canonical.hpp"
 #include "vendor/pulso/common/include/pm/midi/file.hpp"
 
@@ -117,7 +118,7 @@ struct Workshop {
         }else if(mode&&lastKey%5!=4)name=gestureNames[mode];
         g.text(ui::caption.x+90,ui::caption.y+21,name,ui::paper,ui::bold);
     }
-    pm::ui::PointPad pointPad;
+    mutable SurfacePad pointPad;
     pm::ui::PointPad::Data pointData(int d)const{
         auto axis=[&](int j){
             int v=Depths::id(TargetX+j,d);
@@ -127,6 +128,7 @@ struct Workshop {
     }
     template<class Write>bool editPoint(int x,int y,bool start,bool right,Write write){
         int d=start?bell:pointPad.part;
+        auto face=strikes.targets[d].point.face;pointPad.face=face==foundry::Areas::bend?1:face==foundry::Areas::side?2:0;
         auto update=[&](int i,float v){
             if(i<Depths::first)strikes.targets[d].set(i-StrikePanel::firstEntry,v);
             else write(i,v);
@@ -135,10 +137,6 @@ struct Workshop {
         if(!pointPad.down(x,y,right,pointData(d),input,update))return false;
         strikes.editingBell=d;
         return true;
-    }
-    void surfaceGesture(ui::Painter& g)const{
-        g.center(pm::ui::dockLabel(0),"Audition",ui::sand);
-        g.center(pm::ui::dockLabel(3),"Surface",ui::sand);
     }
     pm::ui::PianoLabel pianoLabel(int j)const{
         const auto layout=keyboardLayout();
@@ -157,8 +155,8 @@ struct Workshop {
     void piano(ui::Painter& g)const{
         using namespace ui;
         strikes.paint(g,bell);
+        auto face=strikes.targets[bell].point.face;pointPad.face=face==foundry::Areas::bend?1:face==foundry::Areas::side?2:0;
         pointPad.paint(g,input,pointData(bell));
-        surfaceGesture(g);
         auto layout=keyboardLayout();
         layout.paint(g,[&](int j){return pianoLabel(j);},book(),keyEditor.note,bell,false);
     }

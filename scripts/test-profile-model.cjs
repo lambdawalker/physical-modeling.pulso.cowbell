@@ -103,3 +103,15 @@ test('Bell reassignment follows audition payload, affected keys, and save',()=>{
  const m=model();const before=copy(m.data);m.setBell(2);assert.equal(m.bell,2);assert.equal(m.affected('copy')[0].bell,2);m.save('shared','');
  assert.equal(m.data.bindings.find(b=>b.layout===m.layout&&b.note===m.note).bell,2);assert.deepEqual(copy(m.data.bindings.slice(1)),before.bindings.slice(1));
 });
+
+test('Closing and opening share one pressure target and sequential times',()=>{
+ context.p={...copy(model().draft),closeOn:1,closeDelay:20,closeTime:80,closeCurve:'linear',grip:80,gripMode:'release',releaseDelay:40,release:100,releaseCurve:'linear',gripRemaining:25};
+ assert.equal(run('gripAt(p,80,10)'),0);assert.equal(run('gripAt(p,80,60)'),40);assert.equal(run('gripAt(p,80,120)'),80);assert.equal(run('gripAt(p,80,240)'),20);
+ assert.equal(run('gripAt(p,80,60,20)'),50);context.p.gripMode='hold';assert.equal(run('gripAt(p,80,1000)'),80);
+});
+test('Withdrawal and closing fields survive isolated copy, cancel and recall',()=>{
+ const m=model(),original=copy(m.data.profiles.mouth),fields={withdrawOn:1,withdrawDelay:25,withdrawAcceleration:150,closeOn:1,closeDelay:10,closeTime:75,closeCurve:'smooth'};
+ for(const [key,value]of Object.entries(fields)){const before=copy(m.draft);m.edit(key,value);assert.deepEqual(copy(m.draft),{...before,[key]:value});}
+ m.save('copy','Closing rebound');assert.deepEqual(copy(m.data.profiles.mouth),original);context.saved=copy(m.data);const reopened=run('createProfileModel(saved)');for(const [key,value]of Object.entries(fields))assert.equal(reopened.draft[key],value);
+ m.edit('closeTime',200);m.cancel();assert.equal(m.draft.closeTime,75);
+});

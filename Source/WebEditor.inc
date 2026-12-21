@@ -9,10 +9,24 @@ void browserLayout(bool catalog) override {
     const auto& target=wk.strikes.targets[wk.bell];
     EM_ASM({Object.assign(Module.foundryLayout,{x:$0,y:$1,velocity:$2,face:$3,rack:!!$4,vibration:!!$5,view:$6});},
         target.point.x,target.point.y,target.velocity,target.point.face,wk.rack,pose.vibrate,wk.view);
+    EM_ASM({Module.foundryLayout.surfaceMap=({rows:[],spans:[]});});
+    for(int row=0;row<7;row++)EM_ASM({Module.foundryLayout.surfaceMap.rows.push($0);Module.foundryLayout.surfaceMap.spans.push($1);},foundry::execution::SurfaceMap::height[row],foundry::execution::SurfaceMap::rowWidth(target.point.face==foundry::Areas::bend?1:target.point.face==foundry::Areas::side?2:0,row));
     EM_ASM({Module.foundryLayout.camera=({yaw:$0,pitch:$1,zoom:$2,x:$3,y:$4,rack:!!$5});},pose.yaw,pose.pitch,pose.zoom,pose.pan.x,pose.pan.y,wk.rack);
     if(wk.keyEditor.open()){
         auto b=wk.book();wk.keyEditor.ensure(b);auto& d=wk.keyEditor.draft;
         EM_ASM({Module.foundryLayout.key=({note:$0,part:$1,profile:$2,layout:$3,revision:$4,error:UTF8ToString($5),profiles:[],layouts:[],bindings:[],specs:[]});},d.note,d.part,d.profile,d.layout,d.revision,d.error.c_str());
+        foundry::Pose profilePose;wk.shape(profilePose,d.part);wk.keyEditor.preparePreview(profilePose,b);
+        auto& pe=wk.keyEditor;
+        EM_ASM({
+            if(!Module.profileScene||Module.profileScene.revision!==$0){
+                Module.profileScene=({revision:$0,width:$3,height:$4,count:$2,data:HEAPU8.slice($1,$1+$2*16).buffer});
+            }
+            Module.foundryLayout.key.scene=Module.profileScene;
+            Module.profileScene.fitWidth=$10;Module.profileScene.fitHeight=$11;
+            Module.profileScene.camera=({yaw:$5,pitch:$6,zoom:$7,x:$8,y:$9});
+            Module.profileScene.map=({rows:[],spans:[]});
+        },pe.sceneRevision,pe.previewVertices.data(),pe.previewVertices.size(),pe.viewport.w,pe.viewport.h,pe.cameraYaw,pe.cameraPitch,pe.cameraZoom,pe.cameraX,pe.cameraY,pe.fitWidth,pe.fitHeight);
+        for(int row=0;row<7;row++)EM_ASM({Module.profileScene.map.rows.push($0);Module.profileScene.map.spans.push($1);},foundry::execution::SurfaceMap::height[row],foundry::execution::SurfaceMap::rowWidth(d.recipe[foundry::execution::Face],row));
         for(int f=0;f<foundry::execution::Fields;f++){auto s=foundry::execution::specs[f];EM_ASM({Module.foundryLayout.key.specs.push({key:UTF8ToString($0),max:$1,min:$2,name:UTF8ToString($3),unit:UTF8ToString($4),group:UTF8ToString($5),choices:[]});},s.key,s.high,s.low,s.label,s.unit,foundry::execution::category(f));}
         for(int f=0;f<foundry::execution::Fields;f++)for(int v=0;v<=foundry::execution::specs[f].high;v++)if(auto label=foundry::execution::Recipe::choice(f,v))EM_ASM({Module.foundryLayout.key.specs[$0].choices.push(UTF8ToString($1));},f,label);
         for(int p=0;p<16;p++){char name[25];b.name({d.part,p},name);auto q=b.recipe(p);
@@ -118,6 +132,12 @@ void browserAction(int action,float value,float other) override {
         break;
     }
     case 30: {if(wk.keyEditor.open())auditionExecution();break;}
+    case 31: {if(!wk.keyEditor.open())return;auto& e=wk.keyEditor;e.cameraYaw=value;e.cameraPitch=std::clamp(other,-1.45f,1.45f);e.invalidateCamera();break;}
+    case 32: {if(!wk.keyEditor.open())return;auto& e=wk.keyEditor;e.cameraZoom=std::clamp(value,.25f,4.f);e.cameraX=std::clamp(other,-4096.f,4096.f);e.invalidateCamera();break;}
+    case 33: {if(!wk.keyEditor.open())return;auto& e=wk.keyEditor;e.cameraY=std::clamp(value,-4096.f,4096.f);e.invalidateCamera();break;}
+    case 34: {if(!wk.keyEditor.open())return;wk.keyEditor.resetCamera();break;}
+    case 35: {if(!wk.keyEditor.open())return;break;}
+
     default:return;
     }
     values=wk.values();active=-1;preview();repaint();

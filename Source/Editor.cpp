@@ -325,7 +325,7 @@ class Editor final : public UI {
             auto piano=wk.keyboardLayout();int key=piano.indexAt(x,y);
             if(key>=0){int a=piano.action(key);wk.keyEditor.choose(a<0?key:noteForAction(wk.a,a),a>=0&&a<5*slots(wk.a)?a/5:wk.bell);wk.pointPad.open=false;dirty=true;repaint();return true;}
         }
-        if(wk.keyEditor.open()&&e.press){wk.keyEditor.down(x,y,e.button==kMouseButtonRight,wk.input,wk.book(),write);if(wk.keyEditor.audition)auditionExecution();dirty=true;repaint();return true;}
+        if(wk.keyEditor.open()&&e.press){wk.keyEditor.down(x,y,e.button==kMouseButtonRight,wk.input,wk.book(),write,e.mod&kModifierShift,e.button,e.mod&kModifierControl);if(wk.keyEditor.audition)auditionExecution();dirty=true;repaint();return true;}
         if(e.press&&e.button==kMouseButtonRight&&wk.pointPad.plotArea(wk.pointPad.open).contains(x,y)){audition(wk.strikes.hit(wk.bell,false));return true;}
         if(!e.press){
             wk.keyEditor.drag=wk.pointPad.drag=-1;
