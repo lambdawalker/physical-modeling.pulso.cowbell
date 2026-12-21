@@ -83,7 +83,7 @@ int main(){
     // Focus each area and round-trip a scaled screen pixel through the
     // same picker used by SDL, Cairo and the portable plug-in editor.
     for(auto button:{ui::frontView,ui::bendView,ui::sideView}){
-        auto f=button.x==ui::frontView.x?Areas::front:button.x==ui::bendView.x?Areas::bend:Areas::side;
+        auto f=button.y==ui::frontView.y?Areas::front:button.y==ui::bendView.y?Areas::bend:Areas::side;
         assert(w.stageControl(p,button.cx(),button.cy())&&!w.rack);
         auto knob=pm::ui::auditionDial().knob;
         assert(w.stageControl(p,knob.cx(),knob.cy()));

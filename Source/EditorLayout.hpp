@@ -29,8 +29,8 @@ constexpr Rect tabs{16,590,1088,40};
 constexpr Rect tab(int j){return {21+j*135,595,132,30};}
 using pm::ui::Piano;
 constexpr Rect strikePanel{16,638,260,146};
-constexpr Rect frontView{28,644,54,26},bendView{87,644,54,26},sideView{146,644,50,26},
-               strikeButton{201,644,63,26};
+constexpr Rect frontView{232,645,28,28},bendView{232,680,28,28},sideView{232,715,28,28},
+               strikeButton{232,750,28,28};
 constexpr Rect keyboard=Piano::frame,keys=Piano::area,rail=Piano::rail;
 constexpr Rect side{660,108,444,464},sideAction{956,73,148,26};
 constexpr Rect row(int j){return {672,122+61*j,420,48};}

@@ -90,7 +90,7 @@ static void checkStrikePanel(){
     assert(click(ui::sideView)&&target.point.face==Areas::side);
     auto write=[&](int i,float value){w.a[i]=value;};
     for(int field=0;field<2;++field){
-        auto r=pm::ui::PointPad::number(field);
+        auto r=SurfacePad::number(field);
         assert(w.click(r.cx(),r.cy(),true,write));
         type('2'+field);type('0');type(13);
         assert(target.value(field)==20+field*10);
@@ -118,7 +118,25 @@ static void checkStrikePanel(){
     assert(w.bell==1&&lip.action==8&&lip.velocity==112);
     assert(panel.hit(1,false).action==5&&panel.targets[1].point==lip.point);
     assert(panel.hit(0,false).pack()==hit.pack());
-
+    // The dock's shape control changes only display coordinates; dragging the
+    // shaped map still edits normalized X/Y. Shift-drag edits spread alone.
+    auto original=panel.targets[1].point;int writes=0;
+    auto assign=[&](int i,float value){++writes;w.a[i]=value;};
+    auto toggle=SurfacePad::shapeToggle;
+    assert(w.click(toggle.cx(),toggle.cy(),true,assign)&&w.pointPad.surfaceShape&&writes==0);
+    assert(panel.targets[1].point==original);
+    for(auto f:{Areas::front,Areas::bend,Areas::side}){
+        panel.targets[1].point.face=f;
+        w.pointPad.face=f==Areas::front?0:f==Areas::bend?1:2;
+        auto point=w.pointPad.project(.75,.8);
+        assert(w.editPoint(point.first,point.second,true,false,assign));w.pointPad.drag=-1;
+        assert(std::abs(int(panel.targets[1].point.x)-95)<=2&&std::abs(int(panel.targets[1].point.y)-102)<=2);
+    }
+    auto anchor=panel.targets[1].point;
+    {pm::ui::DialModifiers shift(true);auto map=w.pointPad.plotArea(false);w.editPoint(map.cx(),map.cy(),true,false,assign);w.editPoint(map.cx()+20,map.cy()-15,false,false,assign);w.pointPad.drag=-1;}
+    assert(panel.targets[1].point==anchor&&w.a[Depths::id(TargetX,1)]>0&&w.a[Depths::id(TargetY,1)]>0);
+    auto expand=SurfacePad::tool(2);assert(w.click(expand.cx(),expand.cy(),true,assign)&&w.pointPad.open);
+    auto close=SurfacePad::close;assert(w.click(close.cx(),close.cy(),true,assign)&&!w.pointPad.open);
 }
 
 static void checkMidiTake(){

@@ -52,10 +52,16 @@ struct StrikePanel {
         using namespace ui;
         const auto& t=targets[bell];
         g.frame(strikePanel,surface,10);
-        g.button(frontView,"Front",t.point.face==Areas::front);
-        g.button(bendView,"Bend",t.point.face==Areas::bend);
-        g.button(sideView,"Side",t.point.face==Areas::side);
+        for(auto r:{frontView,bendView,sideView}){
+            bool front=r.y==frontView.y,bend=r.y==bendView.y;
+            bool active=t.point.face==(front?Areas::front:bend?Areas::bend:Areas::side);
+            g.frame(r,active?teal:raised,5);auto color=active?ink:sand;int x=r.cx(),y=r.cy();
+            if(front){g.arc(x,y,7,0,6.283185307179586,color,2);g.arc(x,y,2,0,6.283185307179586,color,2);}
+            else if(bend){g.line(x-7,y+6,x-2,y-2,color,2);g.line(x-2,y-2,x+7,y-5,color,2);g.line(x+3,y-8,x+7,y-5,color,2);g.line(x+7,y-5,x+5,y-1,color,2);}
+            else {g.line(x-8,y,x+3,y,color,2);g.line(x,y-4,x+4,y,color,2);g.line(x+4,y,x,y+4,color,2);g.line(x+7,y-7,x+7,y+7,color,2);}
+        }
         g.frame(strikeButton,raised,6,amber);
-        g.center(strikeButton,"Strike",amber);
+        int x=strikeButton.cx(),y=strikeButton.cy();
+        g.line(x-7,y+8,x+3,y-3,amber,3);g.line(x-2,y-7,x+7,y+1,amber,3);g.line(x+1,y-10,x+10,y-2,amber,3);g.line(x-2,y-7,x+1,y-10,amber,2);g.line(x+7,y+1,x+10,y-2,amber,2);
     }
 };

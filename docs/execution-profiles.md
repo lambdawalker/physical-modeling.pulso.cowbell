@@ -11,13 +11,14 @@ Each assignment field has an Edit/Create toggle. Edit keeps the selected shared 
 | Assignment | Layout, profile, bell, Strike/Choke | Choke damps the selected bell without creating a new hit. |
 | Position | Surface, X, Y, X/Y variation, ellipse/rectangle, area angle | Area angle rotates the variation region around the unchanged X/Y anchor. |
 | Strike | MIDI/fixed velocity and variation, mallet angle and variation | MIDI mode uses incoming note velocity; its variation remains adjustable. Preview uses velocity 112. |
-| Contact | Tip/shoulder/shaft, tangential speed, travel direction, follow-through | Independent physical inputs. Rebound and friction belong to the mallet. Named techniques and forced second-contact delay/strength are retired. |
-| Grip | Starting grip and variation, Hand X, Hand Y, Hand area | Hand damping at impact, independent of strike position. |
-| Release | On/off, opening duration and variation, delay, remaining fraction, curve | Off holds the starting grip. On opens after the delay toward the remaining fraction of starting grip. |
+| Contact | Tip/shoulder/shaft, tangential speed, travel direction, follow-through, withdrawal enable/delay/acceleration | Independent physical inputs. Rebound and friction belong to the mallet. Named techniques and forced second-contact delay/strength are retired. |
+| Grip | Grip amount and variation, Hand X, Hand Y, Hand area | Target hand pressure and contact location, independent of strike position. |
+| Closing | On/off, delay, duration, curve | Closes from current hand pressure to Grip amount; off applies the target immediately. |
+| Release | On/off, opening duration and variation, delay, remaining fraction, curve | Off holds Grip amount. On opens after closing and its own delay toward the remaining fraction of Grip amount. |
 
-The grip graph uses the same linear, fast-opening and S-curve equations as playback. With zero starting grip or 100% remaining, the actual envelope is flat. A labeled dashed reference shows the selected curve's shape without suggesting a change in actual grip. A zero opening duration changes immediately at the end of the delay.
+The grip graph uses the same linear, fast and S-curve equations as playback. With zero Grip amount or 100% remaining, the opening stage is flat. A labeled dashed reference shows the selected release curve's shape without suggesting a change in actual grip. A zero opening duration changes immediately at the end of the release delay.
 
-All profiles use one playback path. Velocity source and Mallet contact point are stepped knobs with text readouts in both editors. New data is appended after the released profile/layout records. Native kits use version 345; version 344 remains readable. See [canonical execution and migration](canonical-execution.md) for deliberate sound changes and import limits.
+All profiles use one playback path. Velocity retains its From MIDI/Fixed source selector; Mallet contact point is a stepped knob with a text readout in both editors. New data is appended after the released profile/layout records. Native kits use version 345; version 344 remains readable. See [canonical execution and migration](canonical-execution.md) for deliberate sound changes and import limits.
 
 Validation includes the C++ execution-profile tests, the canvas interaction test, and `node scripts/test-execution-web.mjs <web-output>` for real Wasm audio, draft audition without state changes, parameter recall, instance isolation and MIDI timing.
 
@@ -66,7 +67,7 @@ to orbit, Shift-drag to pan, Ctrl-drag or wheel to zoom; the HTML view also supp
 pinch. Toolbar controls provide Orbit, Pan, zoom and reset. Right-click auditions
 the draft. Camera/navigation do not write sound parameters or save the draft.
 
-The HTML piano dock places variation controls to the left of its map and surface
+The native and HTML piano docks place variation controls to the left of the map and surface
 selection / strike to the right. The bottom-left outline toggle uses the same
 surface mapping as the profile editor. Search can target the current bell and its
 microphones or all configured slots; shared controls remain available in either
