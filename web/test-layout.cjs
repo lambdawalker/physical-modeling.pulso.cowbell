@@ -15,6 +15,7 @@ const server=http.createServer((req,res)=>{
   const page=await browser.newPage({viewport:{width:1280,height:1000},hasTouch:true}),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>{
+   if(!localStorage.getItem('foundry-instrument-layout-v1'))localStorage.setItem('foundry-html-layout-v1',JSON.stringify({width:46,height:410,collapsed:false,searchAll:true}));
    window.worklets=0;window.draws=0;window.peak=0;
    addEventListener("message",e=>{if(e.data?.type==="foundry-profile-scene")window.testProfileScene=e.data.scene;});
    for(const type of [WebGLRenderingContext,WebGL2RenderingContext]){const original=type.prototype.drawArrays;type.prototype.drawArrays=function(...args){window.draws++;return original.apply(this,args);};}
@@ -25,6 +26,10 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector('canvas').clientWidth>100&&window.draws>0);
   const read=id=>page.evaluate(async id=>(await testNode.getParameterValues(false,id))[id].value,id);
   const count=()=>page.locator('.bell-count output').textContent();
+  assert.equal(await page.locator('.pulso-layout .instrument-workspace').count(),1,'Foundry mounts the shared workspace');
+  assert.equal(await page.locator('.slot-strip .slot-card[aria-pressed="true"]').count(),1);
+  assert((await page.locator('.slot-card').first().locator('strong').textContent()).trim(),'Slot cards show the native preset code');
+  const initialSlots=Number(await count());await page.getByRole('button',{name:`Add bell ${initialSlots+1}`,exact:true}).click();assert.equal(Number(await count()),initialSlots+1,'Empty shared slot cards add an instrument');await page.getByRole('button',{name:'Remove last bell'}).click();
   await page.evaluate(()=>Promise.all(['16px Alata','600 13px "Instrument Sans"','500 11px "Spline Sans Mono"','16px "Material Symbols Outlined"'].map(font=>document.fonts.load(font))));
   assert(await page.evaluate(()=>[...document.fonts].every(font=>font.status!=='error')),'Bundled reference fonts load');
   const resonance=page.getByRole('button',{name:'Resonance preview',exact:true});
@@ -67,15 +72,22 @@ const server=http.createServer((req,res)=>{
   assert(await last.isVisible());const lastBox=await last.boundingBox(),panelBox=await page.locator('.controls-scroll').boundingBox();assert(lastBox.y+lastBox.height<=panelBox.y+panelBox.height+1);
   await page.locator('.controls-scroll').evaluate(el=>el.scrollTop=0);
   const ring=await page.locator('.controls-panel .concentric').first().boundingBox();assert.equal(ring.width,56);assert.equal(ring.height,56);
-  const width=page.getByRole('separator',{name:'Stage width'});await width.focus();await page.keyboard.press('ArrowRight');assert.equal(await width.getAttribute('aria-valuenow'),'50');
-  const height=page.getByRole('separator',{name:'Workspace height'});await height.focus();await page.keyboard.press('ArrowDown');assert.equal(await height.getAttribute('aria-valuenow'),'450');
+  const aligned=async()=>{const stage=await page.locator('.stage-card').boundingBox(),controls=await page.locator('.controls-scroll').boundingBox();assert(Math.abs(stage.y-controls.y)<1&&Math.abs(stage.height-controls.height)<1,'Shared stage and controls have identical top and height');return {stage,controls};};
+  await aligned();
+  const width=page.getByRole('separator',{name:'Stage width'});assert.equal(await width.getAttribute('aria-valuenow'),'46','Legacy stage width migrates');await width.focus();await page.keyboard.press('ArrowRight');assert.equal(await width.getAttribute('aria-valuenow'),'48');
+  const height=page.getByRole('separator',{name:'Workspace height'});assert.equal(await height.getAttribute('aria-valuenow'),'410','Legacy workspace height migrates');await height.focus();await page.keyboard.press('ArrowDown');assert.equal(await height.getAttribute('aria-valuenow'),'430');
+  const originalSize=await aligned(),wb=await width.boundingBox();await page.mouse.move(wb.x+wb.width/2,wb.y+wb.height/2);await page.mouse.down();await page.mouse.move(wb.x+wb.width/2+30,wb.y+wb.height/2);await page.mouse.up();assert((await aligned()).stage.width>originalSize.stage.width,'Pointer width resize changes the shared columns');
+  const hb=await height.boundingBox();await page.mouse.move(hb.x+hb.width/2,hb.y+hb.height/2);await page.mouse.down();await page.mouse.move(hb.x+hb.width/2,hb.y+hb.height/2+24);await page.mouse.up();assert((await aligned()).stage.height>originalSize.stage.height,'Pointer height resize changes both panels');
+  const resized=await page.evaluate(()=>JSON.parse(localStorage.getItem('foundry-instrument-layout-v1')));
   const saved=await page.evaluate(async()=>{window.originalNode=testNode;return testNode.getParameterValues(false,'0','10','6');});
   for(const [width,height]of [[1280,1000],[390,844],[320,844],[752,1100],[844,390]]){
    await page.setViewportSize({width,height});await page.waitForTimeout(180);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`No horizontal page overflow at ${width}×${height}`);
    assert(await page.evaluate(()=>document.documentElement.scrollHeight<=Math.max(innerHeight,document.querySelector('main').getBoundingClientRect().height)+1),'Hidden knob labels do not enlarge the page');
    const portrait=width<=900&&height>width;
-   await page.waitForFunction(portrait=>!!document.querySelector('.portrait-dock-host .gesture-dock')===portrait,portrait);
+   if(!portrait)await aligned();
+   const adjacent=portrait&&width>=560;
+   await page.waitForFunction(adjacent=>!!document.querySelector('.portrait-dock-host .gesture-dock')===adjacent,adjacent);
    const pad=await page.locator('.gesture-dock .surface-map').boundingBox(),shapes=await page.locator('.gesture-dock .surface-tools').boundingBox();
    assert(Math.abs((pad.y+pad.height/2)-(shapes.y+shapes.height/2))<2,`Shape buttons align with the map top and bottom at ${width}x${height}: ${JSON.stringify({pad,shapes})}`);
    assert.equal(await page.locator('.gesture-knobs .knob').count(),0,'Audition map has no retired gesture or grip knobs');
@@ -83,7 +95,7 @@ const server=http.createServer((req,res)=>{
    const dock=await page.locator('.gesture-dock').boundingBox();assert(pad.x>=dock.x&&shapes.x+shapes.width<=dock.x+dock.width+1,'Map and shape buttons fit inside the dock');
    const canvas=await page.locator('canvas').boundingBox();assert(canvas.width>60&&canvas.height>30,'Visible stage has a drawable size');assert(Math.abs(canvas.width/canvas.height-604/376)<.02,'Scene projection is not stretched');const stage=await page.locator('.stage-canvas').boundingBox();assert(canvas.width>=stage.width-1&&canvas.height>=stage.height-1,'3D covers the whole container');
    await page.locator('.stage-panel>summary').click();await page.waitForFunction(()=>document.querySelector('.foundry-instrument').classList.contains('stage-collapsed'));
-   assert.equal(await page.locator('.gesture-dock').isVisible(),!portrait,'Portrait collapse hides its stage dock; landscape retains it');
+   assert(await page.locator('.landscape-dock-host .gesture-dock').isVisible(),'Collapse keeps the same audition dock available outside the stage');
    await page.waitForTimeout(100);const draws=await page.evaluate(()=>window.draws);await page.waitForTimeout(180);assert.equal(await page.evaluate(()=>window.draws),draws,'Collapsed scene stops WebGL drawing');
    await page.evaluate(()=>window.peak=0);await page.locator('.piano button[data-midi="60"]').click();await page.waitForFunction(()=>window.peak>1e-6);
    assert(await page.evaluate(()=>testNode===originalNode&&worklets===1),'Layout changes keep the existing audio worklet');
@@ -97,6 +109,7 @@ const server=http.createServer((req,res)=>{
   await page.selectOption('#view','native');await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
   await page.selectOption('#view','html');await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
   assert(await page.locator('.stage-collapsed').count());assert(await page.evaluate(()=>testNode===originalNode&&worklets===1));
+  const recalled=await page.evaluate(()=>JSON.parse(localStorage.getItem('foundry-instrument-layout-v1')));assert.equal(recalled.width,resized.width);assert.equal(recalled.height,resized.height,'Shared resize preferences survive UI replacement');
   await require('./test-ergonomics.cjs')(page);
   await require('./test-studio.cjs')(page);
   try{await require('./test-native-panels.cjs')(page);}catch(error){

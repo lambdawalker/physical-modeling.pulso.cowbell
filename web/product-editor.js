@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import {workspaceMarkup,slotBankMarkup,mountInstrumentLayout,loadInstrumentLayoutStyles} from './instrument-layout.js';
 import {mountNativeEditor} from './native-editor.js';
 import {mountPiano} from './piano.js';
 import {createCCAssignment} from './cc-assignment.js';
@@ -22,44 +23,37 @@ const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 export default async function mountFoundry(plugin,root,options={}){
  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=new URL('./product-editor.css',import.meta.url);
  await new Promise((resolve,reject)=>{stylesheet.onload=resolve;stylesheet.onerror=()=>{stylesheet.remove();reject(new Error('Could not load Foundry layout styles'));};document.head.append(stylesheet);});
+ const releaseLayoutStyles=await loadInstrumentLayoutStyles();
  root.classList.add('foundry-instrument');document.body.classList.add('foundry-html');
  root.innerHTML=`
- <div class="foundry-header">
+ <header class="instrument-header">
   <div class="foundry-wordmark" aria-hidden="true">FOUNDRY ${icon('brand')}</div>
   <div class="profile-picker"><button data-action="3" data-value="-1" aria-label="Previous bell profile">${icon('chevron_left')}</button><label><span class="sr-only">Bell profile</span><select class="bell-profile"></select></label><button data-action="3" data-value="1" aria-label="Next bell profile">${icon('chevron_right')}</button></div>
   <div class="bell-count"><button class="remove-bell" aria-label="Remove last bell">−</button><output aria-label="Bell count"></output><button class="add-bell" aria-label="Add bell">+</button></div>
- </div>
- <div class="bell-bank"><button class="slots-back" aria-label="Previous bells">${icon('chevron_left')}</button><div class="bell-strip" role="group" aria-label="Bells"></div><button class="slots-forward" aria-label="Next bells">${icon('chevron_right')}</button></div>
- <div class="foundry-workspace">
-  <div class="stage-zone"><details class="stage-panel" open>
-   <summary aria-label="Collapse 3D view" title="Collapse 3D view">${icon('deployed_code')}</summary><div class="stage-modes"><button class="vibration" data-action="10" aria-label="Vibration preview" title="Vibration preview" aria-pressed="false">${icon('graphic_eq')}</button><button class="resonance" data-action="11" aria-label="Resonance preview" title="Resonance preview" aria-pressed="false">${icon('Resonance View')}</button></div>
-   <div class="stage-card"><div class="stage-actions"><button data-group="Microphones">${icon('mic')}Mic</button><button data-group="FX">${icon('tune')}FX</button><button data-studio="Bodies">${icon('model')}Model</button><button data-studio="Outputs">${icon('cable')}I/O</button></div>
-    <div class="stage-tools"><button class="focus-bell" data-action="8" aria-label="Focus bell" title="Focus bell">${icon('center_focus_strong')}</button><button data-action="9" aria-label="Reset view" title="Reset view">${icon('restart_alt')}</button></div>
-    <div class="stage-canvas"><canvas tabindex="0" aria-label="Playable 3D instrument"></canvas></div>
-    <div class="stage-footer"><span>Drag to orbit · wheel to zoom</span><span class="stage-caption">BELL 1 ACTIVE</span></div>
-   </div>
-   <details class="camera-settings"><summary>Camera controls</summary><div class="camera"><button data-orbit="-40">Orbit left</button><button data-orbit="40">Orbit right</button><button data-zoom="1">Zoom in</button><button data-zoom="-1">Zoom out</button></div></details>
-  </details><div class="portrait-dock-host"></div></div>
-  <div class="width-divider" role="separator" tabindex="0" aria-label="Stage width" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="65"></div>
-  <section class="controls-panel" aria-label="Sound controls">
-   <div class="controls-heading"><button class="stage-restore" aria-label="Expand 3D view">${icon('deployed_code')}</button><h2>All</h2><span class="breadcrumb-divider">/</span><span class="selected-bell">BELL 1</span><span class="breadcrumb-divider">/</span><span class="channel-label">CH 1</span><label class="search-label"><span class="sr-only">Find a parameter</span>${icon('search')}<input type="search" placeholder="Search knobs…" aria-label="Find a parameter" aria-describedby="search-feedback"></label><button class="search-scope" aria-label="Search all slots" aria-pressed="true" title="Search all bells and microphones">All slots</button><button class="clear-search" aria-label="Clear knob search" title="Clear search (Esc)" disabled>×</button></div>
-   <div class="controls-scroll"><div class="learn-banner" hidden><span role="status"></span><button class="cancel-learn">Cancel MIDI learn</button></div><p id="search-feedback" class="search-feedback" role="status" hidden></p><div class="knobs"></div><section class="studio-panel" aria-label="Studio" hidden></section><section class="studio-panel recording-panel" aria-label="Mic and FX" hidden></section><section class="studio-panel workbench-panel library-panel" aria-label="Instrument tools" hidden></section><div class="group-actions"></div></div>
-  </section>
- </div>
- <div class="height-divider" role="separator" tabindex="0" aria-label="Workspace height" aria-orientation="horizontal" aria-valuemin="280" aria-valuemax="700"></div>
+ ${slotBankMarkup({noun:'bell',plural:'Bells'})}
+ </header>
+ ${workspaceMarkup({
+  modes:`<button class="vibration" data-action="10" aria-label="Vibration preview" title="Vibration preview" aria-pressed="false">${icon('graphic_eq')}</button><button class="resonance" data-action="11" aria-label="Resonance preview" title="Resonance preview" aria-pressed="false">${icon('Resonance View')}</button>`,
+  actions:`<button data-group="Microphones">${icon('mic')}Mic</button><button data-group="FX">${icon('tune')}FX</button><button data-studio="Bodies">${icon('model')}Model</button><button data-studio="Outputs">${icon('cable')}I/O</button>`,
+  tools:`<button class="focus-bell" data-action="8" aria-label="Focus bell" title="Focus bell">${icon('center_focus_strong')}</button><button data-action="9" aria-label="Reset view" title="Reset view">${icon('restart_alt')}</button>`,
+  camera:`<button data-orbit="-40">Orbit left</button><button data-orbit="40">Orbit right</button><button data-zoom="1">Zoom in</button><button data-zoom="-1">Zoom out</button>`,
+  heading:`<h2>All</h2><span class="breadcrumb-divider">/</span><span class="selected-bell">BELL 1</span><span class="breadcrumb-divider">/</span><span class="channel-label">CH 1</span><label class="search-label"><span class="sr-only">Find a parameter</span>${icon('search')}<input type="search" placeholder="Search knobs…" aria-label="Find a parameter" aria-describedby="search-feedback"></label><button class="search-scope" aria-label="Search all slots" aria-pressed="true" title="Search all bells and microphones">All slots</button><button class="clear-search" aria-label="Clear knob search" title="Clear search (Esc)" disabled>×</button>`,
+  content:`<div class="learn-banner" hidden><span role="status"></span><button class="cancel-learn">Cancel MIDI learn</button></div><p id="search-feedback" class="search-feedback" role="status" hidden></p><div class="knobs"></div><section class="studio-panel" aria-label="Studio" hidden></section><section class="studio-panel recording-panel" aria-label="Mic and FX" hidden></section><section class="studio-panel workbench-panel library-panel" aria-label="Instrument tools" hidden></section><div class="group-actions"></div>`,
+  caption:'BELL 1 ACTIVE',hint:'Drag to orbit · wheel to zoom'
+ })}
  <nav class="foundry-tabs" aria-label="Control groups"></nav>
  <div class="foundry-performance"><div class="landscape-dock-host"></div><section class="piano-dock" aria-label="Performance keyboard"><div class="piano-bar"><button class="octave-down" aria-label="Previous octave">− Octave</button><span class="keyboard-hint">Ctrl-click key to edit · touch: hold</span><button class="octave-up" aria-label="Next octave">+ Octave</button><details><summary>Keyboard settings</summary><div class="piano-tools"><label>First MIDI note <input class="first-note" type="number" min="0" max="127" value="54"></label><label>Velocity <input class="velocity" type="number" min="1" max="127" value="112"></label></div></details></div><div class="piano" aria-label="Piano keyboard"></div></section></div>
  <details class="experimental"><summary>Playing tips</summary><p>Amber center: value. Teal ring: variation. Shift-drag the center to change variation. Ctrl + wheel changes a knob; Ctrl + Shift + wheel changes its variation. Type over the controls or category tabs to search names and categories; Escape clears the search. Shift-drag the 2D map right/left for X variation and up/down for Y variation; the strike point stays fixed. Tap a number to type or a CC badge to assign a controller. Drag the scene to orbit; use Camera controls to zoom on touch screens.</p><p>Search names and categories in the current bell and its microphones, or toggle All slots. Teal superscripts identify the source slot. X/Y and velocity in the performance dock are local audition settings; incoming MIDI keeps its own aim.</p></details>`;
  const node=plugin.audioNode,info=visibleParameters(await node.getParameterInfo(),await node.editorRequest('presentation')),entries=knobGroups(info,pairs),abort=new AbortController();
  const on=(target,type,fn,opts={})=>target.addEventListener(type,fn,{...opts,signal:abort.signal});
  const $=selector=>root.querySelector(selector),portrait=matchMedia('(max-width:900px) and (orientation:portrait)');
- let view,keyboard,keyConfig,studio,recording,workbench,layout,values=[],category='All',selection=-1,slotSignature='',disposed=false;
+ let view,keyboard,keyConfig,studio,recording,workbench,layout,values=[],category='All',selection=-1,workspace,disposed=false;
  const widgets=new Map(),dockWidgets=new Map(),studioWidgets=new Map(),recordingWidgets=new Map(),workWidgets=new Map();
  const memory=cameraMemory(()=>view,()=>refresh(),portrait,on);
  const categoryIds=new Map(),categoryFilters={'FX':/\bfx\b|reverb|echo|delay|filter|compress|drive|wet|dry|chorus|flanger|phaser|limiter|equaliz|gain/i,'Model / I/O':/model|enable|output|channel|quality|physical|sympathetic|vibration|microphone/i};
- let prefs={collapsed:false,width:48,height:430,searchAll:true};
- try{const saved=JSON.parse(localStorage.getItem(preferenceKey));if(saved){prefs={collapsed:!!saved.collapsed,width:clamp(Number(saved.width)||48,30,65),height:clamp(Number(saved.height)||430,280,700),searchAll:saved.searchAll!==false};}}catch{}
- const save=()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(prefs));}catch{}};
+ let prefs={searchAll:true};
+ try{const saved=JSON.parse(localStorage.getItem(preferenceKey));if(saved){prefs.searchAll=saved.searchAll!==false;}}catch{}
+ const save=()=>{try{const saved=JSON.parse(localStorage.getItem(preferenceKey))||{};localStorage.setItem(preferenceKey,JSON.stringify({...saved,searchAll:prefs.searchAll}));}catch{}};
  const updateWidgets=()=>{for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const [id,list]of bank)for(const w of list)w.update(values[id]);studio?.update();recording?.update();workbench?.update();};
  const set=(id,value)=>{
   const p=info[id];if(!p||!Number.isFinite(value))return;value=clamp(value,p.minValue,p.maxValue);if(p.discreteStep)value=Math.round(value);
@@ -132,7 +126,6 @@ export default async function mountFoundry(plugin,root,options={}){
  for(const button of root.querySelectorAll('[data-action]'))on(button,'click',()=>action(Number(button.dataset.action),Number(button.dataset.value)||0));
  for(const button of root.querySelectorAll('[data-preset]'))on(button,'click',()=>document.getElementById(button.dataset.preset).click());
  on($('.bell-profile'),'change',e=>action(2,Number(e.target.value)));
- on($('.slots-back'),'click',()=>$('.bell-strip').scrollBy({left:-240}));on($('.slots-forward'),'click',()=>$('.bell-strip').scrollBy({left:240}));
  on($('.add-bell'),'click',()=>action(1,layout.count+1));on($('.remove-bell'),'click',()=>action(1,layout.count-1));
  on($('input[type=search]'),'input',()=>{draw();});
  const search=$('input[type=search]');
@@ -160,11 +153,11 @@ export default async function mountFoundry(plugin,root,options={}){
  const dock=document.createElement('section');dock.className='gesture-dock';dock.setAttribute('aria-label','Selected bell performance');
  dock.innerHTML='<div class="main-surface"></div>';
  const aim=mountSurfacePad(dock.firstElementChild,{get:()=>({x:layout?.x,y:layout?.y,face:layout?.face,surfaces:layout?.surfaces||[],spreadX:layout?.spreadX||0,spreadY:layout?.spreadY||0,rotation:layout?.rotation||0,variationShape:layout?.variationShape||0}),position:(x,y)=>action(4,x,y),surface:id=>action(6,id),variation:(x,y)=>action(15,x,y),rotation:v=>action(16,v),variationShape:v=>action(17,v),audition:()=>action(7)});
- function placeDock(){(portrait.matches?$('.portrait-dock-host'):$('.landscape-dock-host')).append(dock);}
+ function placeDock(){workspace?.placePerformanceDock(dock);}
  function buildDock(){aim.update();}
  function updateDock(){aim.update();if(document.activeElement!==$('.velocity'))$('.velocity').value=layout.velocity;}
  on($('.velocity'),'change',e=>action(5,Number(e.target.value)));
- for(const details of root.querySelectorAll('.camera-settings,.piano-bar details')){
+ for(const details of root.querySelectorAll('.piano-bar details')){
   on(document,'pointerdown',e=>{if(details.open&&!details.contains(e.target))details.open=false;});
   on(details,'keydown',e=>{if(e.key==='Escape'){e.preventDefault();details.open=false;details.querySelector('summary').focus();}});
  }
@@ -183,10 +176,7 @@ export default async function mountFoundry(plugin,root,options={}){
    for(const [name,keys]of Object.entries(sections))for(const key of keys){const f=next.studio?.fields[key];if(f)tag(f.id,name);}
    for(const {id,depth}of entries){for(const name of Object.keys(categoryFilters))if(inExtra(id,name))tag(id,name);if(depth)for(const name of categoryIds.get(depth)||[])tag(id,name);}
   }
-  const signature=JSON.stringify([next.bell,next.slots]);
-  if(signature!==slotSignature){slotSignature=signature;const strip=$('.bell-strip');strip.replaceChildren();
-   for(let i=0;i<Math.min(next.max,next.count+2);i++){const b=document.createElement('button'),slot=next.slots[i];b.className='bell-slot';b.setAttribute('aria-pressed',String(i===next.bell));b.setAttribute('aria-label',slot?`Select bell ${i+1}: ${slot.name}`:`Add bell ${i+1}`);const n=document.createElement('span');n.textContent=String(i+1).padStart(2,'0');const code=document.createElement('strong');code.textContent=slot?slot.code:'+';b.append(n,code);b.onclick=()=>action(0,i);strip.append(b);}const selected=strip.children[next.bell];if(selected){const x=selected.offsetLeft-strip.offsetLeft;strip.scrollLeft=clamp(strip.scrollLeft,x+selected.offsetWidth-strip.clientWidth,x);}
-  }
+  workspace?.updateSlots({slots:next.slots,count:next.count,max:next.max,selected:next.bell,noun:'bell',onSelect:i=>action(0,i)});
   $('.bell-count output').textContent=next.count;$('.remove-bell').disabled=next.count===1;$('.add-bell').disabled=next.count===next.max;
   if(document.activeElement!==$('.bell-profile'))$('.bell-profile').value=next.profile;
   $('.selected-bell').textContent=`BELL ${next.bell+1}`;$('.stage-caption').textContent=`BELL ${next.bell+1} ACTIVE`;
@@ -201,26 +191,16 @@ export default async function mountFoundry(plugin,root,options={}){
  workbench=mountWorkbench($('.workbench-panel'),panelOptions(workWidgets));
  on($('.workbench-panel'),'click',e=>{if(e.target.closest('.work-height'))root.classList.add('custom-key-height');});
  on($('.controls-panel'),'pointerdown',e=>{const card=e.target.closest('.knob');if(!card||layout?.panels?.work.learn!==-2)return;const id=Number(e.target.closest('[data-parameter]')?.dataset.parameter||card.dataset.base);if(!Number.isFinite(id)||view.editor._pulso_ui_cc(id)===-2)return;e.preventDefault();e.stopImmediatePropagation();action(71,id);},{capture:true});
+ workspace=mountInstrumentLayout(root,{storageKey:'foundry-instrument-layout-v1',legacyKeys:[preferenceKey],onVisibilityChange:visible=>view?.setSceneVisible(visible),onResize:fitScene});
+ placeDock();
  view=await mountNativeEditor(plugin,$('canvas'),{...options,sceneOnly:true,onLayout:receive,onSnapshot:snapshot=>{values=snapshot;refresh();updateWidgets();keyboard?.update();},onMidi:(s,k,v)=>{keyboard?.midi(s,k,v);options.onMidi?.(s,k,v);}});
  view.editor._pulso_ui_layout(1);memory.start();placeDock();keyboard=mountPiano(root,view,plugin.descriptor.name,{configureOnKey:true});keyConfig=mountKeyConfig(root,view,action,on,()=>keyboard.release());refresh();
  // Cover the stage without stretching the native projection. The visible crop
  // still maps through the full canvas rectangle to the native picker.
- const sceneSize=new ResizeObserver(()=>{const area=$('.stage-canvas'),canvas=$('canvas'),ratio=view.editor._pulso_ui_scene_width()/view.editor._pulso_ui_scene_height()||604/376;canvas.style.width=Math.max(0,Math.max(area.clientWidth,area.clientHeight*ratio))+'px';});
- sceneSize.observe($('.stage-canvas'));
- function applyLayout(){root.classList.toggle('stage-collapsed',prefs.collapsed);root.style.setProperty('--stage-width',`${prefs.width}%`);root.style.setProperty('--workspace-height',`${prefs.height}px`);$('.width-divider').setAttribute('aria-valuenow',Math.round(prefs.width));$('.height-divider').setAttribute('aria-valuenow',Math.round(prefs.height));view.setSceneVisible(!prefs.collapsed);placeDock();draw();}
- $('.stage-panel').open=!prefs.collapsed;applyLayout();
- on($('.stage-panel'),'toggle',()=>{const collapsed=!$('.stage-panel').open;if(collapsed===prefs.collapsed)return;prefs.collapsed=collapsed;applyLayout();save();});
- on($('.stage-restore'),'click',()=>{$('.stage-panel').open=true;});
- on(portrait,'change',()=>{placeDock();draw();});
- function splitter(selector,key,min,max,step,position){const el=$(selector);let pointer=null,start=0,value=0;
-  const change=next=>{prefs[key]=clamp(next,min,max);root.style.setProperty(key==='width'?'--stage-width':'--workspace-height',prefs[key]+(key==='width'?'%':'px'));el.setAttribute('aria-valuenow',Math.round(prefs[key]));};
-  on(el,'pointerdown',e=>{if(e.button||pointer!==null)return;e.preventDefault();pointer=e.pointerId;start=position(e);value=prefs[key];el.setPointerCapture(pointer);});
-  on(el,'pointermove',e=>{if(pointer===e.pointerId)change(value+position(e)-start);});
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])on(el,type,()=>{pointer=null;save();});
-  on(el,'keydown',e=>{if(['ArrowLeft','ArrowUp','ArrowRight','ArrowDown','Home','End'].includes(e.key)){e.preventDefault();change(e.key==='Home'?min:e.key==='End'?max:prefs[key]+(['ArrowRight','ArrowDown'].includes(e.key)?step:-step));save();}});
- }
- splitter('.width-divider','width',30,65,2,e=>e.clientX/$('.foundry-workspace').clientWidth*100);splitter('.height-divider','height',280,700,20,e=>e.clientY);
+ function fitScene(){if(!view)return;const area=$('.stage-canvas'),canvas=$('canvas'),ratio=view.editor._pulso_ui_scene_width()/view.editor._pulso_ui_scene_height()||604/376;canvas.style.width=Math.max(0,Math.max(area.clientWidth,area.clientHeight*ratio))+'px';}
+ fitScene();view.setSceneVisible(!root.classList.contains('stage-collapsed'));
+ on(portrait,'change',()=>{draw();fitScene();});
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
  on(window,'blur',()=>{keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
- return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();aim.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();sceneSize.disconnect();keyboard.dispose();abort.abort();view.dispose();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.style.removeProperty('--stage-width');root.style.removeProperty('--workspace-height');root.replaceChildren();}};
+ return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();aim.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();workspace.dispose();keyboard.dispose();abort.abort();view.dispose();releaseLayoutStyles();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.replaceChildren();}};
 }
