@@ -20,3 +20,55 @@ The grip graph uses the same linear, fast-opening and S-curve equations as playb
 All profiles use one playback path. Velocity source and Mallet contact point are stepped knobs with text readouts in both editors. New data is appended after the released profile/layout records. Native kits use version 345; version 344 remains readable. See [canonical execution and migration](canonical-execution.md) for deliberate sound changes and import limits.
 
 Validation includes the C++ execution-profile tests, the canvas interaction test, and `node scripts/test-execution-web.mjs <web-output>` for real Wasm audio, draft audition without state changes, parameter recall, instance isolation and MIDI timing.
+
+
+## Withdrawal and closing
+
+The Strike grid flows left to right: Velocity (with the MIDI/Fixed dropdown),
+Mallet contact point, Mallet angle, Tangential speed, Travel direction,
+Follow-through, Withdraw after, Withdrawal acceleration. Withdraw mallet enables
+an outward acceleration at the specified time after the first impact. Inward
+momentum may still produce contact after withdrawal starts; no hit count or
+second-hit timing/strength is synthesized. Existing eight-contact / 120 ms solver
+bounds still apply. With withdrawal off, existing motion is unchanged.
+
+Grip amount is the single target pressure for the bell-hand contact. Close hand
+waits for Closing delay, then reaches that pressure over Closing time with the
+Closing curve. It starts from the live hand pressure (zero on a silent, untouched
+bell). Without closing it applies immediately. Release delay begins after closing
+finishes; Grip release time, remaining fraction and Release curve then open the
+same hand. Turning either stage off preserves its settings.
+
+Choke applies this same envelope to the currently ringing voice without a new
+impact. It cancels pending mallet contacts and excitation, preserves the ringing
+modal state and acoustic source position, and keeps hand X/Y/area meaningful.
+There is no fixed choke decay multiplier. Old factory choke assignments default
+to full grip, 18 ms closing and hold; explicitly saved profile fields take priority.
+Switching Strike/Choke in a draft preserves settings: zero grip produces no hand
+damping, so use a nonzero Grip amount for a choke.
+
+Friction, hardness, mass, diameter, flex and restitution remain shared mallet
+properties outside the execution profile. Copying an execution profile does not
+copy a mallet. Newly stored motion/hand fields follow the released profile and
+migration-marker blocks; all existing host parameter IDs are preserved.
+
+## Position display and navigation
+
+The teal surface-outline toggle switches between the normalized square and the
+unfolded playable outer surface (including the flared lip). Both representations
+use the same X/Y coordinates and variation. Dragging the shaped view inverts its
+row width; switching the view never edits the profile. The bend is displayed as
+an unfolded strip. This view follows the current Art shell's outer rings; it is
+not an additional playable-area or hand-surface parameter.
+
+The native and HTML profile previews use the live Art mesh. Drag or middle-drag
+to orbit, Shift-drag to pan, Ctrl-drag or wheel to zoom; the HTML view also supports
+pinch. Toolbar controls provide Orbit, Pan, zoom and reset. Right-click auditions
+the draft. Camera/navigation do not write sound parameters or save the draft.
+
+The HTML piano dock places variation controls to the left of its map and surface
+selection / strike to the right. The bottom-left outline toggle uses the same
+surface mapping as the profile editor. Search can target the current bell and its
+microphones or all configured slots; shared controls remain available in either
+scope. Teal superscripts identify slot numbers in results from multiple slots;
+`B` identifies the secondary microphone of that slot.

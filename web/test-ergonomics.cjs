@@ -12,6 +12,7 @@ module.exports=async function ergonomics(page){
  await search.press('Escape');assert.equal(await search.inputValue(),'');
  await search.press('Tab');await page.getByRole('button',{name:'Shell',exact:true}).hover();await page.keyboard.type('shell');assert.equal(await search.inputValue(),'shell');assert(await cards.count()>7,'Category search includes other bells');
  await page.getByRole('button',{name:'Clear knob search'}).click();assert.equal(await search.inputValue(),'');assert(await page.getByRole('button',{name:'Clear knob search'}).isDisabled());
+ await search.fill('rebound');const allSlots=await cards.count();assert(await page.locator('.knob-slot').count()>0);await page.getByRole('button',{name:'Search all slots'}).click();assert(await cards.count()<allSlots);assert.equal(await page.locator('.knob-slot').count(),0);await page.getByRole('button',{name:'Search all slots'}).click();await search.press('Escape');
  await search.fill('no-such-control');assert.equal(await cards.count(),0);assert.match(await page.locator('.search-feedback').textContent(),/No matching/);await search.press('Escape');
  const tuning=page.locator('.controls-panel .knob[data-base="0"]');await tuning.locator('input').first().fill('600');await tuning.locator('input').first().press('Enter');await tuning.hover();await page.keyboard.type('decay');assert.equal(await search.inputValue(),'decay','Typing starts search after finishing a numeric edit');await search.press('Escape');
  const card=page.locator('.controls-panel .knob:has(.concentric)').first(),base=await card.getAttribute('data-base'),depth=await card.locator('.dial-outer').getAttribute('data-parameter');
@@ -32,13 +33,12 @@ module.exports=async function ergonomics(page){
  await editor.locator('#profile-mode').click();await editor.locator('#copy-name').fill('My hit');
  assert.match(await editor.locator('#impact-title').textContent(),/Only this key/);
  await editor.getByLabel('X position value',{exact:true}).fill('88');await editor.getByLabel('X position value',{exact:true}).press('Tab');
- const source=editor.locator('.knob-card[data-id="velocitySource"]'),contact=editor.locator('.knob-card[data-id="contactPoint"]');
- assert.equal(await editor.locator('#strike-knobs select').count(),0,'Strike choices use stepped knobs');
- await source.locator('.dial-inner').press('Home');await source.locator('.choice-readout').click();
- assert.equal(await source.locator('.choice-readout').textContent(),'Fixed');
+ const source=editor.getByRole('combobox',{name:'Velocity source'}),contact=editor.locator('.knob-card[data-id="contactPoint"]');
+ assert.equal(await editor.locator('#strike-knobs select').count(),1,'Velocity source stays a dropdown');
+ await source.selectOption('fixed');assert.equal(await source.inputValue(),'fixed');
  await contact.locator('.dial-inner').press('Home');await contact.locator('.dial-inner').press('ArrowRight');
  assert.equal(await contact.locator('.choice-readout').textContent(),'Shoulder');
- await editor.getByLabel('Starting grip value',{exact:true}).fill('80');await editor.getByLabel('Starting grip value',{exact:true}).press('Tab');
+ await editor.getByLabel('Grip amount value',{exact:true}).fill('80');await editor.getByLabel('Grip amount value',{exact:true}).press('Tab');
  await editor.locator('#grip-release-toggle').check();await editor.locator('#release-curve').selectOption('linear');
  const linear=await editor.locator('#grip-envelope').getAttribute('d');await editor.locator('#release-curve').selectOption('smooth');
  assert.notEqual(await editor.locator('#grip-envelope').getAttribute('d'),linear,'Release curve changes the actual envelope');
@@ -46,11 +46,20 @@ module.exports=async function ergonomics(page){
  await page.evaluate(()=>window.peak=0);await editor.locator('#map').click({button:'right'});
  await page.waitForFunction(()=>window.peak>1e-6);assert.match(await editor.locator('#preview-result').textContent(),/Auditioning draft/);
  assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'Audition never saves the draft');
+ // Closing and withdrawal are independent, persisted profile quantities.
+ await editor.locator('#withdraw-toggle').check();await editor.getByLabel('Withdraw after value',{exact:true}).fill('25');await editor.getByLabel('Withdraw after value',{exact:true}).press('Tab');
+ await editor.locator('#close-toggle').check();await editor.getByLabel('Closing time value',{exact:true}).fill('75');await editor.getByLabel('Closing time value',{exact:true}).press('Tab');
+ const coordinates=await editor.getByLabel('X position value',{exact:true}).inputValue();await editor.locator('#surface-shape').click();assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),coordinates,'Display shape preserves the strike coordinates');
+ const outline=await editor.locator('#map-outline').getAttribute('points');assert(outline.split(' ')[0]!=='0,0','Actual surface narrows at the crown');
+ await editor.locator('#bell-canvas').waitFor();await page.waitForTimeout(300);const revision=await editor.locator('#bell-canvas').getAttribute('data-revision');
+ await editor.getByRole('button',{name:'Zoom in profile camera',exact:true}).click();await page.waitForTimeout(300);assert.notEqual(await editor.locator('#bell-canvas').getAttribute('data-revision'),revision,'Profile camera updates the live mesh');
+ assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'Camera and shape toggles never change saved sound parameters');
  await editor.locator('#save').click();await dialog.waitFor({state:'hidden'});
  await key.click({modifiers:['Control']});await dialog.waitFor();
  assert.equal(await editor.locator('#profile option:checked').textContent(),'My hit');assert.equal(await editor.locator('#bell').inputValue(),'2');
  assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),'88');assert.equal(await editor.locator('#release-curve').inputValue(),'smooth');
- assert.equal(await source.locator('.choice-readout').textContent(),'Fixed');assert.equal(await contact.locator('.choice-readout').textContent(),'Shoulder','Stepped Strike choices survive save/reopen');
+ assert.equal(await source.inputValue(),'fixed');assert.equal(await contact.locator('.choice-readout').textContent(),'Shoulder','Stepped Strike choices survive save/reopen');
+ assert(await editor.locator('#close-toggle').isChecked());assert(await editor.locator('#withdraw-toggle').isChecked());assert.equal(await editor.getByLabel('Closing time value',{exact:true}).inputValue(),'75');assert.equal(await editor.getByLabel('Withdraw after value',{exact:true}).inputValue(),'25');
  await page.setViewportSize({width:390,height:844});
  assert(await editor.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Profile editor fits portrait without horizontal overflow');
  await editor.locator('#close-editor').click();await dialog.waitFor({state:'hidden'});await page.setViewportSize({width:1280,height:1000});

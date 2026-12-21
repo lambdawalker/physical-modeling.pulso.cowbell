@@ -138,7 +138,7 @@ static void routing(){
     e->setParameterValue(21,100);
     render(*e,{cc(103,71),cc(102,26),note(),cc(104,127,0,10)});
     assert(e->voices[0].point==face&&e->aim[0].face==Areas::side);
-    render(*e,{note(64)});assert(!e->voices[0].point.face);
+    render(*e,{note(64)});assert(e->voices[0].point==face&&e->voices[0].contacts.count==0); // Choke keeps the ringing source location.
     e->activate();
     for(auto p:e->aim)assert(!p.face);
     for(int i=0;i<32;i++)assert(e->auditions.push({i%2?5:0,100,i%2?side:face}));

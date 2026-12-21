@@ -65,7 +65,7 @@ public:
         if(i>=foundry::execution::first){
             char text[64];std::snprintf(text,sizeof text,"Execution editor data %u",i-foundry::execution::first);a.name=text;
             std::snprintf(text,sizeof text,"execution_editor_%u",i-foundry::execution::first);a.symbol=text;
-            a.hints=kParameterIsHidden;if(i<foundry::execution::first+foundry::execution::profileSize)a.hints|=kParameterIsInteger;a.ranges.min=a.ranges.def=0;a.ranges.max=foundry::execution::high(i);return;
+            a.hints=kParameterIsHidden;if(i<foundry::execution::first+foundry::execution::profileSize||i>=foundry::execution::first+foundry::execution::newStart)a.hints|=kParameterIsInteger;a.ranges.min=a.ranges.def=0;a.ranges.max=foundry::execution::high(i);return;
         }
         if(i>=modelStart){
             auto& control=a;

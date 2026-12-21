@@ -38,5 +38,26 @@ int main(){
  // Fixed velocity ignores incoming note strength, and choke never deposits a new pulse.
  q.v[ex::Technique]=0;q.v[ex::VelocitySource]=1;q.v[ex::Velocity]=81;q.v[ex::VelocityVar]=0;v->execute(0,q,0,.1,48000);assert((v->voices[0].hitCode&127)==81);
  q.v[ex::Action]=1;v->execute(0,q,0,.9,48000);for(auto& row:v->voices[0].impacts)for(double x:row)assert(x==0);
+ // Closing, hold and opening are sequential stages of one hand contact.
+ q.v[ex::Action]=0;q.v[ex::CloseOn]=1;q.v[ex::CloseDelay]=20;q.v[ex::CloseTime]=80;q.v[ex::CloseCurve]=0;
+ q.v[ex::Grip]=80;q.v[ex::ReleaseOn]=1;q.v[ex::ReleaseDelay]=40;q.v[ex::Release]=100;q.v[ex::ReleaseCurve]=0;q.v[ex::GripRemaining]=25;
+ assert(q.gripAt(10)==0&&q.gripAt(60)==40&&q.gripAt(120)==80&&q.gripAt(240)==20);
+ for(int curve=0;curve<3;curve++){
+  q.v[ex::CloseCurve]=curve;ex::GripEnvelope hand;hand.start(q,.2);
+  for(int i=0;i<240;i++){hand.advance(.001);assert(std::abs(hand.grip*100-q.gripAt(i+1,80,20))<1e-6);}
+ }
+ // Choke starts from the live grip, keeps the ringing mode state, and uses
+ // the very same envelope. No fixed choke decay or new excitation is applied.
+ auto ch=engine();ch->voices[0].configure(48000);auto hit=initial;hit.v[ex::Grip]=0;ch->execute(0,hit,0,.8,48000);
+ for(int i=0;i<1000;i++)ch->voices[0].tick(48000,1);
+ const double ringing=ch->voices[0].bank[0].x;q.v[ex::Action]=1;q.v[ex::ReleaseOn]=0;q.v[ex::GripVar]=q.v[ex::ReleaseVar]=0;
+ ch->execute(0,q,0,.8,48000);assert(ch->voices[0].bank[0].x==ringing);assert(ch->voices[0].contacts.count==0);
+ for(auto& row:ch->voices[0].impacts)for(double x:row)assert(x==0);
+ for(int i=0;i<4800;i++)ch->voices[0].tick(48000,1);assert(std::abs(ch->voices[0].opening.grip-.8)<1e-6);
+ // Released motion words and migration markers must keep their exact IDs.
+ for(int profile=0;profile<16;profile++)assert(ex::profileId(profile,ex::GripArea)==ex::first+ex::legacySize+profile*6+5);
+ assert(ex::trimMigrationId(0)==ex::first+ex::legacySize+16*6);
+ d.load(b,60,0);for(int f=ex::WithdrawOn;f<ex::Fields;f++)d.edit(f,ex::specs[f].high);assert(d.save(b,write));
+ auto recalled=b.recipe(d.profile);for(int f=ex::WithdrawOn;f<ex::Fields;f++)assert(recalled[f]==ex::specs[f].high);
  std::cout<<"Execution profile persistence, isolation, independence, curves, audition and choke passed\n";
 }

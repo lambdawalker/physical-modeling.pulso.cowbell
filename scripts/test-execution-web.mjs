@@ -44,7 +44,7 @@ assert(peak>1e-6);
 if(process.argv[3])fs.writeFileSync(process.argv[3],Buffer.from(new Float32Array(frames).buffer));
 // Exercise Foundry's unsaved profile-audition state through the real Wasm bridge.
 if(descriptor.name==='Foundry'){
- const c=await instance('profile-preview'),q=[64,9,0,0,0,0,0,112,0,1,20,0,2,1,40,18,45,70,0,100,0,1,10,25,2,0,100,45,80,50,50,50];
+ const c=await instance('profile-preview'),q=[64,9,0,0,0,0,0,112,0,1,20,0,2,1,40,18,45,70,0,100,0,1,10,25,2,0,100,45,80,50,50,50,1,30,100,1,0,50,2];
  const before=c._getState();assert.equal(c.engine.ccall('pulso_state','number',['string','string'],['executionPreview','0 '+q.join(' ')]),1);
  let peak=0;for(let i=0;i<30;i++){c._process(0,128,[],[[left,right]]);for(const n of left){assert(Number.isFinite(n));peak=Math.max(peak,Math.abs(n));}}
  assert(peak>1e-6);assert.deepEqual(c._getState(),before);c.destroy();

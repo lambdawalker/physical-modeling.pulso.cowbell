@@ -10,7 +10,8 @@ namespace foundry::execution {
 constexpr int first=parameterCount+int(pm::dsp::studio::microphone)+int(pm::dsp::studio::extension(maxSlots))+pm::model::count;
 enum Field {X,Y,XVar,YVar,AreaAngle,Shape,Face,Velocity,VelocityVar,VelocitySource,
     Angle,AngleVar,Technique,ContactPoint,GlideSpeed,SecondDelay,SecondStrength,
-    Grip,GripVar,Release,ReleaseVar,ReleaseOn,ReleaseDelay,GripRemaining,ReleaseCurve,Action,MotionSpeed,MotionDirection,FollowThrough,GripX,GripY,GripArea,Fields};
+    Grip,GripVar,Release,ReleaseVar,ReleaseOn,ReleaseDelay,GripRemaining,ReleaseCurve,Action,MotionSpeed,MotionDirection,FollowThrough,GripX,GripY,GripArea,
+    WithdrawOn,WithdrawDelay,WithdrawAcceleration,CloseOn,CloseDelay,CloseTime,CloseCurve,Fields};
 struct Spec {const char* key;const char* label;const char* unit;int low,high,initial,variation;};
 inline constexpr Spec specs[]={
  {"x","X position","",0,127,64,XVar},{"y","Y position","",0,127,9,YVar},
@@ -20,32 +21,37 @@ inline constexpr Spec specs[]={
  {"angle","Mallet angle","deg",0,55,0,AngleVar},{"angleVar","Angle variation","%",0,100,0,-1},
  {"technique","Contact technique","",0,2,0,-1},{"contactPoint","Mallet contact point","",0,2,0,-1},{"glideSpeed","Glide speed","%",0,100,40,-1},
  {"secondDelay","Second contact delay","ms",1,80,18,-1},{"secondStrength","Second strength","%",0,100,45,-1},
- {"grip","Starting grip","%",0,100,0,GripVar},{"gripVar","Grip variation","%",0,100,0,-1},
+ {"grip","Grip amount","%",0,100,0,GripVar},{"gripVar","Grip variation","%",0,100,0,-1},
  {"release","Grip release time","ms",0,800,50,ReleaseVar},{"releaseVar","Release variation","%",0,100,0,-1},
  {"releaseOn","Release","",0,1,1,-1},{"releaseDelay","Release delay","ms",0,500,0,-1},
  {"gripRemaining","Grip remaining","%",0,100,0,-1},{"releaseCurve","Release curve","",0,2,0,-1},{"action","Action","",0,1,0,-1},
  {"motionSpeed","Tangential speed","cm/s",0,300,0,-1},{"motionDirection","Travel direction","deg",0,359,0,-1},
  {"followThrough","Follow-through","m/s2",0,200,0,-1},
- {"gripX","Hand X","%",0,100,50,-1},{"gripY","Hand Y","%",0,100,50,-1},{"gripArea","Hand area","%",0,100,50,-1}};
+ {"gripX","Hand X","%",0,100,50,-1},{"gripY","Hand Y","%",0,100,50,-1},{"gripArea","Hand area","%",0,100,50,-1},
+ {"withdrawOn","Withdraw mallet","",0,1,0,-1},{"withdrawDelay","Withdraw after","ms",0,120,30,-1},
+ {"withdrawAcceleration","Withdrawal acceleration","m/s2",0,200,100,-1},
+ {"closeOn","Close hand","",0,1,0,-1},{"closeDelay","Closing delay","ms",0,500,0,-1},
+ {"closeTime","Closing time","ms",0,800,50,-1},{"closeCurve","Closing curve","",0,2,2,-1}};
 static_assert(std::size(specs)==Fields);
 // Released profile words and names never move. New quantities use appended
 // storage so host automation, layouts and v344 kits preserve their identities.
-inline const char* category(int f){return f<=Face?"position":(f>=Grip&&f<=ReleaseCurve)||f>=GripX?"grip":"strike";}
+inline const char* category(int f){return f<=Face?"position":(f>=Grip&&f<=ReleaseCurve)||(f>=GripX&&f<=GripArea)||f>=CloseOn?"grip":"strike";}
 constexpr int storedFields=26,nameWords=8,profileWords=storedFields+nameWords,layoutWords=128+nameWords;
 constexpr int layoutStart=1+16*profileWords,legacySize=layoutStart+8*layoutWords;
-constexpr int addedFields=Fields-storedFields,profileSize=legacySize+16*addedFields,size=profileSize+maxSlots,end=first+size;
-inline int profileId(int p,int f=0){return f<storedFields?first+1+p*profileWords+f:first+legacySize+p*addedFields+f-storedFields;}
+constexpr int addedFields=6,profileSize=legacySize+16*addedFields,newStart=profileSize+maxSlots,newFields=Fields-WithdrawOn,size=newStart+16*newFields,end=first+size;
+inline int profileId(int p,int f=0){return f<storedFields?first+1+p*profileWords+f:f<WithdrawOn?first+legacySize+p*addedFields+f-storedFields:first+newStart+p*newFields+f-WithdrawOn;}
 inline int trimMigrationId(int bell){return first+profileSize+bell;}
 inline int nameId(int p){return first+1+p*profileWords+storedFields;}
 inline int layoutId(int l,int f=0){return first+layoutStart+(l-5)*layoutWords+f;}
 inline float clean(int id,float v){
  if(!std::isfinite(v))return 0;
  int j=id-first,hi=0;
- if(j>=profileSize)return std::clamp(v,0.f,55.f);
+ if(j>=profileSize&&j<newStart)return std::clamp(v,0.f,55.f);
  if(j==0)hi=8;
  else if(j<layoutStart){int f=(j-1)%profileWords;hi=f<storedFields?specs[f].high+1:16777215;}
  else if(j<legacySize)hi=(j-layoutStart)%layoutWords<128?209:16777215;
- else hi=specs[storedFields+(j-legacySize)%addedFields].high+1;
+ else if(j<profileSize)hi=specs[storedFields+(j-legacySize)%addedFields].high+1;
+ else hi=specs[WithdrawOn+(j-newStart)%newFields].high+1;
  return std::clamp(std::round(v),0.f,float(hi));
 }
 inline int high(int id){return int(clean(id,16777215));}
@@ -55,8 +61,14 @@ struct Recipe {
  int v[Fields]{};
  int operator[](int f)const{return v[f];}
  void set(int f,double x){if(f>=0&&f<Fields&&std::isfinite(x))v[f]=std::clamp(int(std::lround(x)),specs[f].low,specs[f].high);}
- double gripAt(double ms,double start=-1)const{
+ double gripAt(double ms,double start=-1,double from=0)const{
   if(start<0)start=v[Grip];
+  if(v[CloseOn]){
+   if(ms<v[CloseDelay])return from;
+   ms-=v[CloseDelay];
+   if(v[CloseTime]&&ms<v[CloseTime])return from+(start-from)*curve(ms/v[CloseTime],v[CloseCurve]);
+   ms-=v[CloseTime];
+  }
   if(!v[ReleaseOn]||ms<v[ReleaseDelay])return start;
   const double u=v[Release]?curve((ms-v[ReleaseDelay])/v[Release],v[ReleaseCurve]):1;
   return start*(1+(v[GripRemaining]*.01-1)*u);
@@ -66,17 +78,27 @@ struct Recipe {
   if(f==VelocitySource)return v?"Fixed":"From MIDI";
   if(f==ContactPoint)return v==2?"Shaft":v==1?"Shoulder":"Tip";
   if(f==ReleaseCurve)return v==2?"S-curve":v==1?"Fast opening":"Linear";
+  if(f==CloseCurve)return v==2?"S-curve":v==1?"Fast closing":"Linear";
   return nullptr;
  }
- bool enabled(int f)const{return !v[Action]&&(!((f>=Release&&f<=ReleaseCurve)&&f!=ReleaseOn)||v[ReleaseOn])&&(f!=Velocity||v[VelocitySource]);}
+ bool enabled(int f)const{return (!v[Action]||std::string(category(f))=="grip")&&(!((f>=Release&&f<=ReleaseCurve)&&f!=ReleaseOn)||v[ReleaseOn])&&(f!=Velocity||v[VelocitySource])&&(!(f>=WithdrawDelay&&f<=WithdrawAcceleration)||v[WithdrawOn])&&(!(f>=CloseDelay&&f<=CloseCurve)||v[CloseOn]);}
 };
 // The only active hand envelope. Incoming live grip takes over this contact
 // smoothly until the next strike; stored profile settings remain untouched.
 struct GripEnvelope {
  bool active=false;double initial=0,final=0,grip=0,elapsed=0,delay=0,duration=0;
  int curve=0;
- void takeover(double value){if(!active)return;initial=grip;final=std::clamp(value,0.,1.);delay=elapsed=0;duration=.005;curve=2;}
- void advance(double dt){elapsed+=dt;if(elapsed<delay)return;double u=duration>0?execution::curve((elapsed-delay)/duration,curve):1;grip=initial+(final-initial)*u;}
+ double from=0,closeDelay=0,closeDuration=0;int closeCurve=0;
+ void start(const Recipe& q,double previous=0){
+  active=true;elapsed=0;initial=q[Grip]*.01;final=q[ReleaseOn]?initial*q[GripRemaining]*.01:initial;
+  from=std::clamp(previous,0.,1.);closeDelay=q[CloseOn]?q[CloseDelay]*.001:0;closeDuration=q[CloseOn]?q[CloseTime]*.001:0;closeCurve=q[CloseCurve];
+  delay=q[ReleaseOn]?q[ReleaseDelay]*.001:0;duration=q[ReleaseOn]?q[Release]*.001:0;curve=q[ReleaseCurve];advance(0);
+ }
+ void takeover(double value){if(!active)return;initial=grip;final=std::clamp(value,0.,1.);delay=elapsed=closeDelay=closeDuration=0;duration=.005;curve=2;}
+ void advance(double dt){elapsed+=dt;if(elapsed<closeDelay){grip=from;return;}double t=elapsed-closeDelay;
+  if(t<closeDuration){grip=from+(initial-from)*execution::curve(t/closeDuration,closeCurve);return;}
+  t-=closeDuration;if(t<delay){grip=initial;return;}double u=duration>0?execution::curve((t-delay)/duration,curve):1;grip=initial+(final-initial)*u;
+ }
 };
 struct Book:pm::play::Book {
  const Data* extra=nullptr;
@@ -114,6 +136,10 @@ struct Book:pm::play::Book {
    r.v[MotionSpeed]=r[Technique]==1?r[GlideSpeed]*2:0;
   }
   if(!extra->v[profileId(index,FollowThrough)-first])r.v[FollowThrough]=r[Technique]==2?80:0;
+  // Old choke assignments have no hand recipe: use a full closing hand and
+  // hold it. Explicitly saved grip/release/closing values always take priority.
+  if(r[Action])for(auto [f,value]:{std::pair{Grip,100},{ReleaseOn,0},{CloseOn,1},{CloseTime,18}})
+   if(!extra->v[profileId(index,f)-first])r.v[f]=value;
   return r;
  }
  bool used(int p)const{
