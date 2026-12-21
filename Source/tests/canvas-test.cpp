@@ -40,10 +40,13 @@ int main(){
             assert(std::abs(execution::SurfaceMap::inverse(face,shown,y,true)-x)<1e-6);
         }
         display.paint({1120,800},editor,camera,-1,true);const auto revision=e.sceneRevision;const auto previous=e.cameraYaw;
-        e.down(e.viewport.cx(),e.viewport.cy(),false,editor.input,book,write);e.move(e.viewport.cx()+24,e.viewport.cy()+12,book,write);e.drag=-1;
+        e.down(e.viewport.cx(),e.viewport.cy(),false,editor.input,book,write,false,2);e.move(e.viewport.cx()+24,e.viewport.cy()+12,book,write);e.drag=-1;
         display.paint({1120,800},editor,camera,-1,true);assert(e.cameraYaw!=previous&&e.sceneRevision>revision&&e.draft.recipe[execution::X]==anchorX);
+        auto savedRecipe=book.recipe(e.draft.profile);int hit=-1;for(int i=0;i<int(e.previewContacts.size());i++)if(e.previewContacts[i].face){hit=i;break;}assert(hit>=0);
+        e.audition=false;e.down(e.viewport.x+hit%e.viewport.w,e.viewport.y+hit/e.viewport.w,false,editor.input,book,write);assert(e.audition);assert(e.draft.recipe[execution::X]==e.previewContacts[hit].x&&e.draft.recipe[execution::Y]==e.previewContacts[hit].y);auto savedAfter=book.recipe(e.draft.profile);assert(std::equal(std::begin(savedAfter.v),std::end(savedAfter.v),std::begin(savedRecipe.v)));e.drag=-1;e.audition=false;
+        assert(!e.pickPreview(-1,0)&&!e.audition);
         const auto zoom=e.cameraZoom;e.scroll(e.viewport.cx(),e.viewport.cy(),1,false,false,book);assert(e.cameraZoom>zoom);
-        e.down(e.viewport.cx(),e.viewport.cy(),true,editor.input,book,write);assert(e.audition);e.audition=false;
+        e.down(e.viewport.x+hit%e.viewport.w,e.viewport.y+hit/e.viewport.w,true,editor.input,book,write);assert(e.audition);e.audition=false;
         e.type(27,editor.input,book,write);assert(e.open());e.type(27,editor.input,book,write);assert(!e.open());
     }
     Workshop w;

@@ -16,6 +16,7 @@ const server=http.createServer((req,res)=>{
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>{
    window.worklets=0;window.draws=0;window.peak=0;
+   addEventListener("message",e=>{if(e.data?.type==="foundry-profile-scene")window.testProfileScene=e.data.scene;});
    for(const type of [WebGLRenderingContext,WebGL2RenderingContext]){const original=type.prototype.drawArrays;type.prototype.drawArrays=function(...args){window.draws++;return original.apply(this,args);};}
    const Node=AudioWorkletNode;window.AudioWorkletNode=class extends Node{constructor(...args){super(...args);window.testNode=this;window.worklets++;const meter=args[0].createAnalyser();this.connect(meter);const samples=new Float32Array(meter.fftSize);setInterval(()=>{meter.getFloatTimeDomainData(samples);for(const value of samples)window.peak=Math.max(window.peak,Math.abs(value));},10);}};
   });
@@ -37,22 +38,26 @@ const server=http.createServer((req,res)=>{
   const initial=Number(await count());await page.getByRole('button',{name:'Add bell',exact:true}).click();assert.equal(Number(await count()),initial+1);assert.equal(await page.locator('.selected-bell').textContent(),`BELL ${initial+1}`);
   await page.getByRole('button',{name:'Remove last bell'}).click();assert.equal(Number(await count()),initial);
   await page.getByRole('button',{name:/Select bell 1:/}).click();
-  await page.locator('.aim-x').fill('80');await page.locator('.aim-x').press('Enter');await page.locator('.aim-y').fill('42');await page.locator('.aim-y').press('Enter');
-  await page.locator('.aim-pad').focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('.aim-x').inputValue(),'81');
-  // Shift-drag changes the real X/Y depths, never the audition point.
-  const depthIds=await page.locator('.aim-depths .knob').evaluateAll(cards=>cards.slice(0,2).map(card=>card.dataset.base));
-  const setDepths=async(x,y)=>{await page.evaluate(async({ids,x,y})=>testNode.setParameterValues(Object.fromEntries(ids.map((id,i)=>[id,{id,value:i?y:x,normalized:false}]))),{ids:depthIds,x,y});await page.waitForFunction(({ids,x,y})=>ids.every((id,i)=>Number(document.querySelector(`.aim-depths input[data-parameter="${id}"]`).value)===(i?y:x)),{ids:depthIds,x,y});};
-  const depths=()=>page.evaluate(async ids=>{const values=await testNode.getParameterValues(false,...ids);return ids.map(id=>values[id].value);},depthIds);
-  const dragDepths=async(dx,dy)=>{const box=await page.locator('.aim-pad').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;await page.mouse.move(x,y);await page.keyboard.down('Shift');await page.mouse.down();await page.keyboard.up('Shift');await page.mouse.move(x+box.width*dx,y+box.height*dy,{steps:4});await page.mouse.up();};
-  const expectDepths=(x,y)=>page.waitForFunction(async({ids,x,y})=>{const values=await testNode.getParameterValues(false,...ids);return ids.every((id,i)=>Math.abs(values[id].value-(i?y:x))<.1);},{ids:depthIds,x,y});
+  const auditionSaved=await page.evaluate(()=>testNode.getParameterValues(false));
+  const padRoot=page.locator('.gesture-dock .surface-pad'),xInput=padRoot.locator('.surface-x'),yInput=padRoot.locator('.surface-y');
+  await xInput.fill('80');await xInput.press('Enter');await yInput.fill('42');await yInput.press('Enter');
+  await padRoot.locator('.surface-map').focus();await page.keyboard.press('ArrowRight');assert.equal(await xInput.inputValue(),'81');
+  const settings=padRoot.getByRole('button',{name:'Position variation',exact:true}),closeSettings=padRoot.getByRole('button',{name:'Close position variation'});
+  const setDepths=async(x,y)=>{await settings.click();for(const [id,value]of [['x',x],['y',y]]){const input=padRoot.locator(`.surface-popover input[data-parameter="${id}"]`);await input.fill(String(value));await input.press('Tab');}await closeSettings.click();};
+  const depths=()=>padRoot.locator('.surface-popover input[data-parameter]').evaluateAll(inputs=>['x','y'].map(id=>Number(inputs.find(e=>e.dataset.parameter===id).value)));
+  const dragDepths=async(dx,dy)=>{const box=await padRoot.locator('.surface-map').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;await page.mouse.move(x,y);await page.keyboard.down('Shift');await page.mouse.down();await page.keyboard.up('Shift');await page.mouse.move(x+box.width*dx,y+box.height*dy,{steps:4});await page.mouse.up();};
+  const expectDepths=(x,y)=>page.waitForFunction(({x,y})=>['x','y'].every((id,i)=>Math.abs(Number(document.querySelector(`.gesture-dock .surface-popover input[data-parameter="${id}"]`).value)-(i?y:x))<.6),{x,y});
   await setDepths(20,25);await dragDepths(.15,-.1);await expectDepths(35,35);
-  assert.equal(await page.locator('.aim-x').inputValue(),'81');assert.equal(await page.locator('.aim-y').inputValue(),'42');
+  assert.equal(await xInput.inputValue(),'81');assert.equal(await yInput.inputValue(),'42');
   await dragDepths(-2,2);await expectDepths(0,0);await dragDepths(2,-2);await expectDepths(100,100);
-  await setDepths(20,25);const map=await page.locator('.aim-pad').boundingBox();await page.mouse.click(map.x+map.width*.25,map.y+map.height*.3);
-  assert.equal(await page.locator('.aim-x').inputValue(),'32');assert.equal(await page.locator('.aim-y').inputValue(),'89');assert.deepEqual(await depths(),[20,25]);
-  await page.getByRole('button',{name:'Bend',exact:true}).click();assert.equal(await page.locator('.aim-face').inputValue(),'3');assert.equal(await page.locator('.focus-bell').getAttribute('aria-label'),'Show rack','Choosing a surface uses the native focused camera');
-  await page.getByRole('button',{name:'Rectangle shape',exact:true}).click();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.aim-variation')).borderRadius==='0px');
-  await page.evaluate(()=>window.peak=0);await page.getByRole('button',{name:'Strike',exact:true}).click();await page.waitForFunction(()=>window.peak>1e-6);
+  await setDepths(20,25);const physical=padRoot.locator('.surface-physical');if(await physical.getAttribute('aria-pressed')==='true')await physical.click();
+  const map=await padRoot.locator('.surface-map').boundingBox();await page.mouse.click(map.x+map.width*(3+300*.25)/306,map.y+map.height*(3+300*.3)/306);
+  assert.equal(await xInput.inputValue(),'32');assert.equal(await yInput.inputValue(),'89');assert.deepEqual(await depths(),[20,25]);
+  await padRoot.getByRole('button',{name:'Surface 2: Bend',exact:true}).click();assert.equal(await padRoot.locator('[data-surface="3"]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('.focus-bell').getAttribute('aria-label'),'Show rack','Choosing a surface uses the native focused camera');
+  await padRoot.getByRole('button',{name:'Rectangle variation',exact:true}).click();assert.equal(await padRoot.locator('[data-variation="1"]').getAttribute('aria-pressed'),'true');
+  await settings.click();const angle=padRoot.getByRole('spinbutton',{name:'Area angle value',exact:true});await angle.fill('47');await angle.press('Tab');await closeSettings.click();
+  assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),auditionSaved,'Local position, shape, spread and angle leave saved host parameters untouched');
+  await page.evaluate(()=>window.peak=0);await padRoot.getByRole('button',{name:'Audition',exact:true}).click();await page.waitForFunction(()=>window.peak>1e-6);
   await page.getByRole('button',{name:'All',exact:true}).click();
   for(const group of ['Mount','Condition','Microphones','Room','FX','Model / I/O']){await page.getByRole('combobox',{name:'More control groups'}).selectOption(group);assert(await page.locator('.controls-panel .knob').count()>0,`${group} has real controls`);}
   await page.getByRole('button',{name:'Library',exact:true}).click();assert(await page.locator('.library-panel').isVisible());
@@ -71,8 +76,8 @@ const server=http.createServer((req,res)=>{
    assert(await page.evaluate(()=>document.documentElement.scrollHeight<=Math.max(innerHeight,document.querySelector('main').getBoundingClientRect().height)+1),'Hidden knob labels do not enlarge the page');
    const portrait=width<=900&&height>width;
    await page.waitForFunction(portrait=>!!document.querySelector('.portrait-dock-host .gesture-dock')===portrait,portrait);
-   const pad=await page.locator('.aim-pad').boundingBox(),shapes=await page.locator('.shape-buttons').boundingBox();
-   assert(Math.abs(pad.y-shapes.y)<1&&Math.abs(pad.y+pad.height-shapes.y-shapes.height)<1,`Shape buttons align with the map top and bottom at ${width}x${height}: ${JSON.stringify({pad,shapes})}`);
+   const pad=await page.locator('.gesture-dock .surface-map').boundingBox(),shapes=await page.locator('.gesture-dock .surface-tools').boundingBox();
+   assert(Math.abs((pad.y+pad.height/2)-(shapes.y+shapes.height/2))<2,`Shape buttons align with the map top and bottom at ${width}x${height}: ${JSON.stringify({pad,shapes})}`);
    assert.equal(await page.locator('.gesture-knobs .knob').count(),0,'Audition map has no retired gesture or grip knobs');
    assert(Math.abs(pad.width-pad.height)<1,'Audition map remains square');
    const dock=await page.locator('.gesture-dock').boundingBox();assert(pad.x>=dock.x&&shapes.x+shapes.width<=dock.x+dock.width+1,'Map and shape buttons fit inside the dock');

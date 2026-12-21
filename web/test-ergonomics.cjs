@@ -6,6 +6,7 @@ module.exports=async function ergonomics(page){
  const waitReady=()=>page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready',null,{timeout:60000});
  await page.setViewportSize({width:1280,height:1000});
  if(await page.locator('.stage-collapsed').count())await page.getByRole('button',{name:'Expand 3D view'}).click();
+ const scopeButton=page.locator('.search-scope');assert((await scopeButton.innerText()).trim().length>0,'Search scope has a visible text label');assert(await scopeButton.evaluate(el=>{const s=getComputedStyle(el);return s.color!==s.backgroundColor&&el.clientWidth>0;}),'Search scope label contrasts with its background');
  const search=page.getByRole('searchbox',{name:'Find a parameter'}),cards=page.locator('.controls-panel .knob');
  await page.getByRole('combobox',{name:'More control groups'}).selectOption('FX');const fx=new Set((await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.base))).slice(2));const recording=page.getByRole('region',{name:'Mic and FX',exact:true});for(const tab of ['Shape','Space']){await recording.getByRole('tab',{name:tab,exact:true}).click();for(const id of await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.base)))fx.add(id);}assert(fx.size>10);
  await page.getByRole('button',{name:'All',exact:true}).click();await cards.first().hover();await page.keyboard.type('FX');assert.equal(await search.inputValue(),'FX');const found=new Set(await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.base)));assert([...fx].every(id=>found.has(id)),'Typing over knobs searches controls across all FX panels');assert(!found.has('32')&&!found.has('33'),'FX search does not include microphone placement');
@@ -43,17 +44,30 @@ module.exports=async function ergonomics(page){
  const linear=await editor.locator('#grip-envelope').getAttribute('d');await editor.locator('#release-curve').selectOption('smooth');
  assert.notEqual(await editor.locator('#grip-envelope').getAttribute('d'),linear,'Release curve changes the actual envelope');
  assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'Draft edits do not mutate saved parameters');
- await page.evaluate(()=>window.peak=0);await editor.locator('#map').click({button:'right'});
+ await page.evaluate(()=>window.peak=0);await editor.locator('#strike-surface .surface-map').click({button:'right'});
  await page.waitForFunction(()=>window.peak>1e-6);assert.match(await editor.locator('#preview-result').textContent(),/Auditioning draft/);
  assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'Audition never saves the draft');
  // Closing and withdrawal are independent, persisted profile quantities.
  await editor.locator('#withdraw-toggle').check();await editor.getByLabel('Withdraw after value',{exact:true}).fill('25');await editor.getByLabel('Withdraw after value',{exact:true}).press('Tab');
  await editor.locator('#close-toggle').check();await editor.getByLabel('Closing time value',{exact:true}).fill('75');await editor.getByLabel('Closing time value',{exact:true}).press('Tab');
- const coordinates=await editor.getByLabel('X position value',{exact:true}).inputValue();await editor.locator('#surface-shape').click();assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),coordinates,'Display shape preserves the strike coordinates');
- const outline=await editor.locator('#map-outline').getAttribute('points');assert(outline.split(' ')[0]!=='0,0','Actual surface narrows at the crown');
+ const coordinates=await editor.getByLabel('X position value',{exact:true}).inputValue();await editor.locator('#strike-surface .surface-physical').click();assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),coordinates,'Display shape preserves the strike coordinates');
+ const outline=await editor.locator('#strike-surface .surface-outline').getAttribute('d');assert(!outline.startsWith('M0,0'),'Actual surface narrows at the crown');
  await editor.locator('#bell-canvas[data-revision]').waitFor();const revision=await editor.locator('#bell-canvas').getAttribute('data-revision');
  await editor.getByRole('button',{name:'Zoom in profile camera',exact:true}).click();await page.waitForFunction(old=>{const revision=document.querySelector('.execution-profile-dialog iframe')?.contentDocument?.getElementById('bell-canvas')?.dataset.revision;return revision&&revision!==old;},revision);
  assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'Camera and shape toggles never change saved sound parameters');
+ // A real click in the native mesh must place and audition the isolated draft.
+ const serial=await editor.locator('body').evaluate(()=>window.testProfileScene?.pickSerial||0);let picked=false;
+ const viewport=await editor.locator('#bell-canvas').boundingBox();
+ for(const [x,y]of [[.5,.6],[.5,.5],[.4,.6],[.6,.6],[.5,.7]]){
+  await page.evaluate(()=>window.peak=0);await page.mouse.click(viewport.x+viewport.width*x,viewport.y+viewport.height*y);
+  try{await page.waitForFunction(previous=>(document.querySelector('.execution-profile-dialog iframe')?.contentWindow?.testProfileScene?.pickSerial||0)>previous,serial,{timeout:1200});picked=true;break;}catch{}
+ }
+ assert(picked,'Clicking a visible bell surface uses the native depth-tested picker');await page.waitForFunction(()=>window.peak>1e-6);
+ const pickedPoint=await editor.locator('body').evaluate(()=>window.testProfileScene.point);
+ assert.equal(Number(await editor.getByLabel('X position value',{exact:true}).inputValue()),pickedPoint.x);assert.equal(Number(await editor.getByLabel('Y position value',{exact:true}).inputValue()),pickedPoint.y);
+ assert.deepEqual(await page.evaluate(()=>testNode.getParameterValues(false)),keyBefore,'3D draft placement and audition never save parameters');
+ await editor.getByLabel('X position value',{exact:true}).fill('88');await editor.getByLabel('X position value',{exact:true}).press('Tab');
+
  await editor.locator('#save').click();await dialog.waitFor({state:'hidden'});
  await key.click({modifiers:['Control']});await dialog.waitFor();
  assert.equal(await editor.locator('#profile option:checked').textContent(),'My hit');assert.equal(await editor.locator('#bell').inputValue(),'2');
@@ -70,7 +84,7 @@ module.exports=async function ergonomics(page){
  await key.click({modifiers:['Control']});await dialog.waitFor();assert.equal(await editor.getByLabel('X position value',{exact:true}).inputValue(),'88');
  await editor.locator('#close-editor').click();await dialog.waitFor({state:'hidden'});
  // The main 2D surface also supports right-click audition.
- await page.evaluate(()=>window.peak=0);await page.locator('.aim-pad').click({button:'right'});await page.waitForFunction(()=>window.peak>1e-6);
+ await page.evaluate(()=>window.peak=0);await page.locator('.gesture-dock .surface-map').click({button:'right'});await page.waitForFunction(()=>window.peak>1e-6);
  // Set a non-default rack pose, then preserve it through two rotations + reload.
  if(await page.locator('.focus-bell').getAttribute('aria-pressed')==='true')await page.locator('.focus-bell').click();
  await page.locator('.camera-settings>summary').click();await page.getByRole('button',{name:'Orbit right',exact:true}).click();await page.getByRole('button',{name:'Zoom in',exact:true}).click();await page.keyboard.press('Escape');
@@ -80,8 +94,8 @@ module.exports=async function ergonomics(page){
  for(const width of [390,752]){
   await page.setViewportSize({width,height:1000});await page.waitForFunction(()=>document.querySelector('.focus-bell').getAttribute('aria-pressed')==='true');
   assert.deepEqual((await camera()).landscape,saved);
-  const square=await page.locator('.aim-pad').boundingBox();assert(Math.abs(square.width-square.height)<1,'Portrait audition map stays square');assert.equal(await page.locator('.gesture-knobs .knob-face').count(),0,'Retired gesture/grip knobs stay absent in portrait');
-  await variation.click();const popup=await page.locator('.variation-popover').boundingBox();assert(popup.x>=0&&popup.x+popup.width<=width&&popup.y>=0&&popup.y+popup.height<=1000,'Variation popup fits portrait');await close.click();
+  const square=await page.locator('.gesture-dock .surface-map').boundingBox();assert(Math.abs(square.width-square.height)<1,'Portrait audition map stays square');assert.equal(await page.locator('.gesture-knobs .knob-face').count(),0,'Retired gesture/grip knobs stay absent in portrait');
+  await variation.click();const popup=await page.locator('.gesture-dock .surface-popover').boundingBox();assert(popup.x>=0&&popup.x+popup.width<=width&&popup.y>=0&&popup.y+popup.height<=1000,'Variation popup fits portrait');await close.click();
   await page.setViewportSize({width:1280,height:1000});await page.waitForFunction(()=>document.querySelector('.focus-bell').getAttribute('aria-pressed')==='false');assert.deepEqual((await camera()).landscape,saved);
  }
  await page.reload();await page.locator('#start').click();await waitReady();await page.waitForTimeout(500);assert.deepEqual((await camera()).landscape,saved,'Camera survives a new run');

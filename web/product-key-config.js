@@ -35,6 +35,7 @@ export function mountKeyConfig(root,view,action,on,releasePiano){
   if(m?.type==='foundry-profile-ready'){ready=true;initialize();}
   else if(m?.type==='foundry-profile-close')close();
   else if(m?.type==='foundry-profile-scene-request'&&setDraft(m)){if(m.resetCamera)raw(34);action(35);}
+  else if(m?.type==='foundry-profile-pick'&&Number.isFinite(m.x)&&Number.isFinite(m.y)&&setDraft(m)){action(37,m.x,m.y);}
   else if(m?.type==='foundry-profile-camera'&&state){const c=m.camera;if(m.reset)action(34);else if(c&&['yaw','pitch','zoom','x','y'].every(k=>Number.isFinite(c[k]))){raw(31,c.yaw,c.pitch);raw(32,c.zoom,c.x);action(33,c.y);}}
   else if(m?.type==='foundry-profile-save'&&setDraft(m)){
    raw(26,!!m.options?.createProfile,!!m.options?.createLayout);name(27,m.options?.profileName);name(28,m.options?.layoutName);saving=true;action(29);

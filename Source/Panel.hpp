@@ -45,7 +45,7 @@ struct Workshop {
         if(!side&&!bend&&!ui::frontView.contains(x,y))return false;
         auto& t=strikes.targets[bell];
         t.point.face=side?foundry::Areas::side:bend?foundry::Areas::bend:foundry::Areas::front;
-        t.preview=true;
+        t.preview=t.local=true;
         rack=false;
         camera.yaw=side?1.57079633f:bend?.78539816f:0.f;camera.pitch=-.12f;camera.zoom=1.17f;camera.pan={};
         return true;
@@ -120,23 +120,19 @@ struct Workshop {
     }
     mutable SurfacePad pointPad;
     pm::ui::PointPad::Data pointData(int d)const{
-        auto axis=[&](int j){
-            int v=Depths::id(TargetX+j,d);
-            return pm::ui::PointPad::Axis{StrikePanel::firstEntry+j,v,float(strikes.targets[d].value(j)),a[v],102+j,controller(v)};
-        };
-        return {d,shapeId(d),int(a[shapeId(d)]),axis(0),axis(1)};
+        const auto& t=strikes.targets[d];auto axis=[&](int j){return pm::ui::PointPad::Axis{StrikePanel::firstEntry+j,StrikePanel::firstEntry+3+j,float(t.value(j)),j?t.spreadY:t.spreadX,-1,-1};};
+        return {d,StrikePanel::firstEntry+6,t.variationShape,axis(0),axis(1)};
     }
-    template<class Write>bool editPoint(int x,int y,bool start,bool right,Write write){
-        int d=start?bell:pointPad.part;
-        auto face=strikes.targets[d].point.face;pointPad.face=face==foundry::Areas::bend?1:face==foundry::Areas::side?2:0;
-        auto update=[&](int i,float v){
-            if(i<Depths::first)strikes.targets[d].set(i-StrikePanel::firstEntry,v);
-            else write(i,v);
-        };
+    template<class Write>bool editPoint(int x,int y,bool start,bool right,Write){
+        int d=start?bell:pointPad.part;auto face=strikes.targets[d].point.face;pointPad.face=face==foundry::Areas::bend?1:face==foundry::Areas::side?2:0;pointPad.rotation=strikes.targets[d].rotation;
+        auto update=[&](int i,float v){strikes.targets[d].set(i-StrikePanel::firstEntry,v);};
         if(!start)return pointPad.move(x,y,pointData(d),update);
-        if(!pointPad.down(x,y,right,pointData(d),input,update))return false;
-        strikes.editingBell=d;
-        return true;
+        if(!pointPad.down(x,y,right,pointData(d),input,update))return false;strikes.editingBell=d;return true;
+    }
+    foundry::execution::Recipe auditionRecipe(foundry::SurfaceStrike stroke)const{
+        using namespace foundry::execution;int d=std::clamp(stroke.action/5,0,maxSlots-1),art=stroke.action%5;constexpr int index[]={0,2,1,6,0};auto q=book().recipe(index[std::clamp(art,0,4)]);auto& t=strikes.targets[d];auto p=a+baseFor(d);
+        q.set(Action,art==4);q.set(X,stroke.point.x);q.set(Y,stroke.point.y);q.set(Face,stroke.point.face==foundry::Areas::front?0:stroke.point.face==foundry::Areas::bend?1:2);
+        q.set(XVar,t.spreadX);q.set(YVar,t.spreadY);q.set(AreaAngle,t.rotation);q.set(Shape,t.variationShape);q.set(Angle,p[9]);q.set(AngleVar,p[13]);q.set(VelocitySource,1);q.set(foundry::execution::Velocity,stroke.velocity);q.set(VelocityVar,a[Depths::id(::Velocity,d)]);return q;
     }
     pm::ui::PianoLabel pianoLabel(int j)const{
         const auto layout=keyboardLayout();
@@ -156,7 +152,7 @@ struct Workshop {
         using namespace ui;
         strikes.paint(g,bell);
         auto face=strikes.targets[bell].point.face;pointPad.face=face==foundry::Areas::bend?1:face==foundry::Areas::side?2:0;
-        pointPad.paint(g,input,pointData(bell));
+        pointPad.rotation=strikes.targets[bell].rotation;pointPad.paint(g,input,pointData(bell));
         auto layout=keyboardLayout();
         layout.paint(g,[&](int j){return pianoLabel(j);},book(),keyEditor.note,bell,false);
     }
@@ -254,8 +250,9 @@ struct Workshop {
     template<class Write>void type(unsigned key,Write write){
         if(keyEditor.type(key,input,book(),write))return;
         input.key(key,[&](int i,float v){
-            if(Depths::depth(i)){write(i,clean(i,v));return;}
-            if(i>=StrikePanel::firstEntry)
+            if(i>=StrikePanel::firstEntry&&i<StrikePanel::firstEntry+8)strikes.targets[strikes.editingBell].set(i-StrikePanel::firstEntry,v);
+            else if(Depths::depth(i)){write(i,clean(i,v));return;}
+            else if(i>=StrikePanel::firstEntry)
                 strikes.targets[strikes.editingBell].set(i-StrikePanel::firstEntry,v);
             else if(i<total)write(i,clean(i,v));
             else write(stepTarget,stepValue(i-total,v));
