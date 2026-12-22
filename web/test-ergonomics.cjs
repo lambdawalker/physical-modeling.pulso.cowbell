@@ -10,6 +10,32 @@ module.exports=async function ergonomics(page){
  const search=page.getByRole('searchbox',{name:'Find a parameter'}),cards=page.locator('.controls-panel .knob');
  await page.getByRole('combobox',{name:'More control groups'}).selectOption('FX');const fx=new Set((await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.base))).slice(2));const recording=page.getByRole('region',{name:'Mic and FX',exact:true});for(const tab of ['Shape','Space']){await recording.getByRole('tab',{name:tab,exact:true}).click();for(const id of await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.base)))fx.add(id);}assert(fx.size>10);
  await page.getByRole('button',{name:'All',exact:true}).click();await cards.first().hover();await page.keyboard.type('FX');assert.equal(await search.inputValue(),'FX');const found=new Set(await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.base)));assert([...fx].every(id=>found.has(id)),'Typing over knobs searches controls across all FX panels');assert(!found.has('32')&&!found.has('33'),'FX search does not include microphone placement');
+ await page.evaluate(()=>{
+  window.routingMidi=[];
+  const schedule=testNode.scheduleEvents;
+  testNode.scheduleEvents=function(...events){
+   for(const event of events)if(event.type==='wam-midi')routingMidi.push([...event.data.bytes]);
+   return schedule.apply(this,events);
+  };
+ });
+ try{
+  await page.locator('canvas').hover();
+  await page.keyboard.press('q');
+  await page.waitForFunction(()=>routingMidi.some(([status,,velocity])=>(status&240)===144&&velocity>0));
+  assert.equal(await search.inputValue(),'FX','Leaving hover-search keeps the query and restores performance');
+  await page.locator('.piano').hover();
+  await page.evaluate(()=>{routingMidi.length=0;});
+  await page.keyboard.press('q');
+  await page.waitForFunction(()=>routingMidi.some(([status,,velocity])=>(status&240)===144&&velocity>0));
+  await search.click();
+  await page.locator('canvas').hover();
+  await page.evaluate(()=>{routingMidi.length=0;});
+  await page.keyboard.press('q');
+  assert.match(await search.inputValue(),/q/i,'A deliberate click keeps search focused');
+  assert.equal(await page.evaluate(()=>routingMidi.length),0,'Typing in an explicitly focused search does not play a note');
+ }finally{
+  await page.evaluate(()=>{delete testNode.scheduleEvents;delete window.routingMidi;});
+ }
  await search.press('Escape');assert.equal(await search.inputValue(),'');
  await search.press('Tab');await page.getByRole('button',{name:'Shell',exact:true}).hover();await page.keyboard.type('shell');assert.equal(await search.inputValue(),'shell');assert(await cards.count()>7,'Category search includes other bells');
  await page.getByRole('button',{name:'Clear knob search'}).click();assert.equal(await search.inputValue(),'');assert(await page.getByRole('button',{name:'Clear knob search'}).isDisabled());

@@ -11,6 +11,7 @@ import {mountSurfacePad} from './surface-pad.js';
 import {cameraMemory} from './product-camera.js';
 import {mountKeyConfig} from './product-key-config.js';
 import {visibleParameters} from './parameter-ui.js';
+import {bindControlSearch} from './control-search.js';
 import {mountStudio} from './product-studio.js';
 import {mountRecording} from './product-recording.js';
 import {mountWorkbench} from './product-workbench.js';
@@ -121,26 +122,15 @@ export default async function mountFoundry(plugin,root,options={}){
  for(const button of root.querySelectorAll('[data-preset]'))on(button,'click',()=>document.getElementById(button.dataset.preset).click());
  on($('.bell-profile'),'change',e=>action(2,Number(e.target.value)));
  on($('.add-bell'),'click',()=>action(1,layout.count+1));on($('.remove-bell'),'click',()=>action(1,layout.count-1));
- on($('input[type=search]'),'input',()=>{draw();});
- const search=$('input[type=search]');
- on($('.search-scope'),'click',()=>{prefs.searchAll=!prefs.searchAll;save();draw();});
- on($('.clear-search'),'click',()=>{search.value='';draw();search.focus({preventScroll:true});});
- let searchHover=false;
- for(const area of [$('.controls-panel'),nav]){on(area,'pointerenter',()=>{searchHover=true;});on(area,'pointerleave',()=>{searchHover=false;});}
- // Capture before the performance keyboard, but never steal editing or IME.
- on(document,'keydown',e=>{
-  if(e.defaultPrevented||e.isComposing||root.querySelector('dialog[open]'))return;
-  const editing=e.target.closest?.('input,textarea,select,[contenteditable=true]');
-  if(e.key==='Escape'&&!dock.querySelector('.surface-popover').hidden)return;
-  if(e.key==='Escape'&&(e.target===search||searchHover||search.value)&&(!editing||e.target===search)){e.preventDefault();search.value='';draw();return;}
-  if(!searchHover||editing||e.ctrlKey||e.altKey||e.metaKey||e.key.length!==1)return;
-  e.preventDefault();search.focus({preventScroll:true});search.value+=e.key;draw();
- },{capture:true});
-
-
  // Move the same performance dock between layouts; never remount the engine.
  const dock=document.createElement('section');dock.className='gesture-dock';dock.setAttribute('aria-label','Selected bell performance');
  dock.innerHTML='<div class="main-surface"></div>';
+ const searchDispose=bindControlSearch({
+  root,input:$('input[type=search]'),clear:$('.clear-search'),scope:$('.search-scope'),
+  areas:[$('.controls-panel'),nav],redraw:draw,getAll:()=>prefs.searchAll,
+  setAll:value=>{prefs.searchAll=value;save();},
+  canClear:()=>dock.querySelector('.surface-popover').hidden
+ });
  const aim=mountSurfacePad(dock.firstElementChild,{get:()=>({x:layout?.x,y:layout?.y,face:layout?.face,surfaces:layout?.surfaces||[],spreadX:layout?.spreadX||0,spreadY:layout?.spreadY||0,rotation:layout?.rotation||0,variationShape:layout?.variationShape||0}),position:(x,y)=>action(4,x,y),surface:id=>action(6,id),variation:(x,y)=>action(15,x,y),rotation:v=>action(16,v),variationShape:v=>action(17,v),audition:()=>action(7)});
  function placeDock(){workspace?.placePerformanceDock(dock);}
  function buildDock(){aim.update();}
@@ -190,5 +180,5 @@ export default async function mountFoundry(plugin,root,options={}){
  fitScene();view.setSceneVisible(!root.classList.contains('stage-collapsed'));
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
  on(window,'blur',()=>{keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
- return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;memory.dispose();aim.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();workspace.dispose();keyboard.dispose();abort.abort();view.dispose();releaseLayoutStyles();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.replaceChildren();}};
+ return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;searchDispose();memory.dispose();aim.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();workspace.dispose();keyboard.dispose();abort.abort();view.dispose();releaseLayoutStyles();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.replaceChildren();}};
 }

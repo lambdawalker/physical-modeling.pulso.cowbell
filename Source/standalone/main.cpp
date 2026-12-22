@@ -15,7 +15,10 @@
 #include "vendor/pulso/common/include/pm/ui/file_drag.hpp"
 using MidiDrag = pm::ui::FileDrag;
 #include "Panel.hpp"
+#include "vendor/pulso/common/include/pm/ui/instrument_layout.hpp"
+#include "../NativeWorkspace.inc"
 static Workshop wk;
+static NativeWorkspace native{wk};
 #include "font.inc"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
@@ -41,7 +44,7 @@ static void audio(void*,Uint8* data,int bytes){
     }
 }
 #include "SoftwareCanvas.hpp"
-static SoftwareCanvas display;
+static SoftwareCanvas display,workspaceOverlay;
 static Pose pose;
 static bool threeD=true;
 static float strength;
@@ -79,13 +82,51 @@ void draw(){
             pose.hit=pose.flash=pose.wavePower=pose.vibration=0;
         }
     }
+    SDL_GetWindowSize(window,&native.canvas.w,&native.canvas.h);
+    native.prepareDraw(threeD);
     display.paint(canvas,wk,pose,active,threeD);
     auto& screen=display.screen;
     SDL_Rect dst{canvas.x(),canvas.y(),screen.w,screen.h};
-    if(screen.w!=surface->w||screen.h!=surface->h)SDL_FillRect(surface,nullptr,0);
+    constexpr auto background=foundryNativeColor(ui::backgroundColor);
+    SDL_FillRect(surface,nullptr,SDL_MapRGB(surface->format,
+        (background>>16)&255,(background>>8)&255,background&255));
     auto src=SDL_CreateRGBSurfaceWithFormatFrom(screen.data.data(),screen.w,screen.h,32,screen.w*4,SDL_PIXELFORMAT_RGB888);
     if(!src)return;
-    SDL_BlitSurface(src,nullptr,surface,&dst);
+    if(native.workspaceVisible()){
+        const auto layout=native.workspace();
+        auto blit=[&](SDL_Surface* source,ui::Rect pixels,ui::Rect bounds){
+            SDL_Rect region{pixels.x,pixels.y,pixels.w,pixels.h};
+            auto sx=[&](int x){return x*surface->w/layout.width;};
+            auto sy=[&](int y){return y*surface->h/layout.height;};
+            SDL_Rect target{sx(bounds.x),sy(bounds.y),
+                sx(bounds.x+bounds.w)-sx(bounds.x),sy(bounds.y+bounds.h)-sy(bounds.y)};
+            SDL_BlitScaled(source,&region,surface,&target);
+        };
+        if(workspaceOverlay.screen.data.empty()){
+            workspaceOverlay.density=1;
+            for(auto& face:workspaceOverlay.faces)face.rebuild(1);
+        }
+        auto& overlay=workspaceOverlay.screen;
+        overlay.resize(layout.width,layout.height);
+        workspaceOverlay.fill({0,0,overlay.w,overlay.h},ui::backgroundColor);
+        layout.drawPanels(workspaceOverlay);
+        native.drawWorkspace(workspaceOverlay,layout);
+        auto overlaySurface=SDL_CreateRGBSurfaceWithFormatFrom(overlay.data.data(),overlay.w,overlay.h,32,overlay.w*4,SDL_PIXELFORMAT_RGB888);
+        if(overlaySurface){
+            blit(overlaySurface,layout.viewer,layout.viewer);
+            blit(overlaySurface,layout.controls,layout.controls);
+        }
+        for(const auto& region:layout.regions){
+            if(overlaySurface&&native.workspaceState.browsing()&&&region==&layout.regions[pm::ui::InstrumentLayout::Controls])continue;
+            const auto r=region.source;
+            const int x=display.pixel(r.x),y=display.pixel(r.y);
+            blit(src,{x,y,display.pixel(r.x+r.w)-x,display.pixel(r.y+r.h)-y},region.destination);
+        }
+        if(overlaySurface){
+            for(auto r:{layout.controlsToolbar,layout.divider,layout.bottomDivider})blit(overlaySurface,r,r);
+            SDL_FreeSurface(overlaySurface);
+        }
+    }else SDL_BlitSurface(src,nullptr,surface,&dst);
     SDL_FreeSurface(src);
     SDL_UpdateWindowSurface(window);
 }
@@ -98,7 +139,7 @@ int main(int argc,char** argv){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_TIMER))return 1;
     window=SDL_CreateWindow("Foundry   /   Campana",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,Canvas::width,Canvas::height,SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
     if(!window)return 2;
-    SDL_SetWindowMinimumSize(window,Canvas::width*3/4,Canvas::height*3/4);
+    SDL_SetWindowMinimumSize(window,560,520);
     SDL_AudioSpec format{};format.freq=48000;format.channels=2;format.format=AUDIO_F32SYS;format.samples=256;format.callback=audio;
     synth.studio.options.setup(pm::model::bell,parameterCount+int(pm::dsp::studio::microphone)+int(pm::dsp::studio::extension(maxSlots)));
     synth.activate();
@@ -183,15 +224,46 @@ int main(int argc,char** argv){
                 synth.studio.measured.load(e.drop.file,48000);
                 SDL_free(e.drop.file);continue;
             }
-            Canvas canvas{};
-            SDL_GetWindowSize(window,&canvas.w,&canvas.h);
-            if(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){
-                e.button.x=canvas.localX(e.button.x);e.button.y=canvas.localY(e.button.y);
-            }else if(e.type==SDL_MOUSEMOTION){
-                e.motion.x=canvas.localX(e.motion.x);e.motion.y=canvas.localY(e.motion.y);
-            }
-            if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)wk.studioPanel.blur();
-            if(e.type==SDL_KEYDOWN&&!wk.input.active()&&wk.stripVisible()&&
+            SDL_GetWindowSize(window,&native.canvas.w,&native.canvas.h);
+            const bool workspaceHandled=[&]{
+                if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){
+                    wk.studioPanel.blur();
+                    native.workspaceState.search.blur();
+                    native.workspaceState.search.point(false);
+                    native.workspaceState.handle=pm::ui::WorkspaceInteraction::Handle::None;
+                    native.browserKnob=-1;
+                }
+                if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_LEAVE)
+                    if(native.workspaceState.search.point(false))dirty=true;
+                if(e.type==SDL_KEYDOWN){
+                    const auto key=e.key.keysym.sym;
+                    const auto mods=e.key.keysym.mod;
+                    const bool find=(mods&(KMOD_CTRL|KMOD_GUI))&&key==SDLK_f;
+                    const bool modified=mods&(KMOD_CTRL|KMOD_ALT|KMOD_GUI);
+                    if((!e.key.repeat||native.workspaceState.search.focused)&&native.searchKey(key,modified,find))return true;
+                }
+                if(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){
+                    if(e.type==SDL_MOUSEBUTTONDOWN&&native.workspacePress(e.button.x,e.button.y,e.button.button==SDL_BUTTON_RIGHT,write)){
+                        dirty=true;return true;
+                    }
+                    if(e.type==SDL_MOUSEBUTTONUP&&(native.browserKnob>=0||native.workspaceState.handle!=pm::ui::WorkspaceInteraction::Handle::None)){
+                        native.browserKnob=-1;native.workspaceState.handle=pm::ui::WorkspaceInteraction::Handle::None;dirty=true;return true;
+                    }
+                    const auto [x,y]=native.editorPoint(e.button.x,e.button.y);
+                    e.button.x=x;e.button.y=y;
+                }else if(e.type==SDL_MOUSEMOTION){
+                    if(native.pointSearch(e.motion.x,e.motion.y))dirty=true;
+                    if(native.workspaceMove(e.motion.x,e.motion.y)){dirty=true;return true;}
+                    if(native.browserKnob>=0){
+                        write(native.browserKnob,wk.turned(native.browserKnob,e.motion.y));dirty=true;return true;
+                    }
+                    const auto [x,y]=native.editorPoint(e.motion.x,e.motion.y);
+                    e.motion.x=x;e.motion.y=y;
+                }
+                return false;
+            }();
+            if(workspaceHandled){dirty=true;}
+            else if(e.type==SDL_KEYDOWN&&!wk.input.active()&&wk.stripVisible()&&
                !(e.key.keysym.mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))&&
                wk.studioPanel.key(pose,threeD,e.key.keysym.sym==SDLK_HOME,
                     pm::ui::editorKey(e.key.keysym.sym,SDLK_KP_0,SDLK_KP_1,SDLK_KP_ENTER,SDLK_KP_PERIOD,SDLK_KP_MINUS),write)){
@@ -309,9 +381,11 @@ int main(int argc,char** argv){
                     }
                 }break;
             case SDL_MOUSEWHEEL:{
-                int x,y;SDL_GetMouseState(&x,&y);
-                x=canvas.localX(x);y=canvas.localY(y);
+                int px,py;SDL_GetMouseState(&px,&py);
+                if(native.workspaceScroll(px,py,e.wheel.y)){dirty=true;break;}
+                const auto [x,y]=native.editorPoint(px,py);
                 if(wk.keyEditor.scroll(x,y,e.wheel.y,SDL_GetModState()&KMOD_CTRL,SDL_GetModState()&KMOD_SHIFT,wk.book())){dirty=true;break;}
+                if(wk.scrollControls(x,y,knob<0?e.wheel.y:0)){dirty=true;break;}
                 if(wk.scrollPiano(x,y,e.wheel.x?e.wheel.x:e.wheel.y)){dirty=true;break;}
                 if(!threeD||wk.picking||!ui::stage.contains(x,y))break;
                 wk.pointer={};pose.zoom=std::clamp(pose.zoom+.07f*e.wheel.y,.55f,1.65f);dirty=true;break;}

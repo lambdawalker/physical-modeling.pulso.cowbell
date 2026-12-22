@@ -13,6 +13,7 @@ struct MidiDrag { void start(const char*){} };
 #include "vendor/bgfx/3rdparty/stb/stb_truetype.h"
 using namespace foundry;
 #include "SoftwareCanvas.hpp"
+#include "vendor/pulso/common/include/pm/ui/instrument_layout.hpp"
 
 int main(){
     SoftwareCanvas display;
@@ -64,7 +65,7 @@ int main(){
         assert(display.screen.w+size.x()*2<=size.w);
         assert(display.screen.h+size.y()*2<=size.h);
         auto color=[&](int x,int y){return display.screen[display.pixel(y)][display.pixel(x)];};
-        assert(color(ui::tab(0).x+10,ui::tab(0).cy())==ui::teal);
+        assert(color(ui::tab(0).x+10,ui::tab(0).cy())==foundryNativeColor(ui::teal));
         auto piano=w.keyboardLayout();
         assert(piano.limit>0);
         for(int j:{54,55,60,74}){
@@ -78,7 +79,7 @@ int main(){
             int x=knob.cx(),y=knob.cy();
             bool amber=false;
             for(int u=knob.x;u<knob.x+knob.w;++u)
-                for(int v=knob.y;v<knob.y+knob.h;++v)amber|=color(u,v)==ui::amber;
+                for(int v=knob.y;v<knob.y+knob.h;++v)amber|=color(u,v)==foundryNativeColor(ui::amber);
             assert(amber);
             int px=size.x()+display.pixel(x),py=size.y()+display.pixel(y);
             assert(w.at(size.localX(px),size.localY(py))==w.playId(j));
@@ -90,6 +91,24 @@ int main(){
             assert(std::find(hit.begin(),hit.end(),100+b)!=hit.end());
         }
     }
+    // Scrolling changes which parameters are under the same visible knobs.
+    const auto topKnob=ui::playDial(0).knob;
+    const auto bottomKnob=ui::playDial(7).knob;
+    assert(!w.scrollControls(ui::stage.cx(),ui::stage.cy(),-1));
+    assert(w.scrollControls(topKnob.cx(),topKnob.cy(),-1));
+    assert(w.at(topKnob.cx(),topKnob.cy())==w.playId(2));
+    assert(w.at(bottomKnob.cx(),bottomKnob.cy())==w.base()+22);
+    assert(w.scrollControls(topKnob.cx(),topKnob.cy(),-1));
+    assert(w.at(bottomKnob.cx(),bottomKnob.cy())==w.base()+26);
+    const auto movedVelocity=ui::playDial(3).knob;
+    assert(w.stageControl(p,movedVelocity.cx(),movedVelocity.cy()));
+    assert(w.strikes.move(movedVelocity.cy()-160));
+    assert(w.strikes.targets[w.bell].velocity==127);
+    w.strikes.drag=-1;
+    assert(w.scrollControls(topKnob.cx(),topKnob.cy(),1));
+    assert(w.scrollControls(topKnob.cx(),topKnob.cy(),1));
+    assert(w.at(topKnob.cx(),topKnob.cy())==w.playId(0));
+
     // Focus each area and round-trip a scaled screen pixel through the
     // same picker used by SDL, Cairo and the portable plug-in editor.
     for(auto button:{ui::frontView,ui::bendView,ui::sideView}){
@@ -122,6 +141,23 @@ int main(){
             assert(display.mesh.marks==1&&!p.preview.face);
         }
     }
+    // A point on the fitted model still maps to the same physical surface
+    // when the viewer covers a tall or wide host panel.
+    assert(w.stageControl(p,ui::frontView.cx(),ui::frontView.cy()));
+    p.pan={16.f,-8.f};
+    for(auto destination:{ui::Rect{24,110,628,175},ui::Rect{24,84,300,510}}){
+        const auto region=pm::ui::InstrumentRegion::cover(ui::stage,destination);
+        w.setSceneClip(region.source);
+        const auto fitted=w.renderPose(p);
+        Mesh mesh;mesh.prepare(fitted,true);
+        auto v=Wall(0,fitted,Areas::front).at(mesh.triangles,.5f,.5f);
+        const int px=destination.x+int((ui::stage.cx()+v.x-region.source.x)*destination.w/region.source.w);
+        const int py=destination.y+int((ui::stage.cy()-v.y-region.source.y)*destination.h/region.source.h);
+        assert(destination.contains(px,py));
+        auto pick=w.pick(p,region.localX(px),region.localY(py));
+        assert(pick.point.face==Areas::front&&std::abs(pick.point.y-64)<7);
+    }
+    w.setSceneClip(ui::stage);
     w.rack=true;w.pointer={};p.resetView();
     w.a[slotsId]=maxSlots;w.bell=maxSlots-1;w.clampSelection();
     for(w.page=0;w.page<17;w.page++)display.paint({1120,800},w,p,-1,false);

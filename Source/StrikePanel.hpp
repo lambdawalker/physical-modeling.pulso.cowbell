@@ -28,9 +28,10 @@ struct StrikePanel {
     static constexpr int firstEntry=total+2;
     int drag=-1,editingBell=0;
     pm::ui::Turn turn;
-    bool press(int bell,int x,int y,pm::ui::Entry& input,bool play){
+    bool press(int bell,int x,int y,pm::ui::Entry& input,bool play,int velocitySlot){
         if(!play)return false;
-        auto dial=pm::ui::auditionDial();
+        auto dial=pm::ui::playDial(velocitySlot);
+        dial.cc={};
         if(!dial.contains(x,y))return false;
         editingBell=bell;
         if(!dial.start(input,firstEntry+2,x,y)){

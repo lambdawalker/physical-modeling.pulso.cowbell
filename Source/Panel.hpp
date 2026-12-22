@@ -23,9 +23,29 @@ struct Workshop {
     foundry::Pick pointer;
     int crossX=0,crossY=0;
     bool pickerReady=false;
+    ui::Rect sceneClip=ui::stage;
+    void setSceneClip(ui::Rect next){
+        if(sceneClip.x!=next.x||sceneClip.y!=next.y||sceneClip.w!=next.w||sceneClip.h!=next.h){
+            sceneClip=next;
+            pickerReady=false;
+            pointer={};
+        }
+    }
+    float sceneFit()const{
+        return std::min(float(sceneClip.w)/ui::stage.w,float(sceneClip.h)/ui::stage.h);
+    }
+    foundry::Pose renderPose(foundry::Pose camera)const{
+        // Undo the zoom introduced by covering a narrower crop. User zoom
+        // and pan stay relative to the framing as the viewport is resized.
+        const float fit=sceneFit();
+        camera.zoom*=fit;
+        camera.pan.x*=fit;
+        camera.pan.y*=fit;
+        return camera;
+    }
     foundry::Pick pick(const foundry::Pose& camera,int x,int y){
         if(picking||!ui::stage.contains(x,y))return {};
-        if(!pickerReady){picker.prepare(camera,true);pickerReady=true;}
+        if(!pickerReady){picker.prepare(renderPose(camera),true);pickerReady=true;}
         return picker.pick(x-ui::stage.cx(),ui::stage.cy()-y);
     }
     bool aim(const foundry::Pose& camera,int x,int y,bool enabled){
@@ -39,7 +59,7 @@ struct Workshop {
         if(picking||keyEditor.open())return false;
         pointer={};
         input.cancel();
-        if(strikes.press(bell,x,y,input,!page&&!compact&&!pointPad.open))return true;
+        if(strikes.press(bell,x,y,input,playPanelVisible(),7-2*playScrollRow))return true;
         if(ui::focus.contains(x,y)&&!rack)camera.resetView();
         bool side=ui::sideView.contains(x,y),bend=ui::bendView.contains(x,y);
         if(!side&&!bend&&!ui::frontView.contains(x,y))return false;
@@ -104,9 +124,15 @@ struct Workshop {
         fading=alpha>0;
         return alpha*alpha*(3-2*alpha);
     }
+    ui::Rect captionBounds()const{
+        auto r=ui::caption;
+        r.y=std::max(sceneClip.y,std::min(r.y,sceneClip.y+sceneClip.h-r.h-8));
+        return r;
+    }
     void caption(ui::Painter& g)const{
-        g.frame(ui::caption,ui::surface);
-        g.text(ui::caption.x+12,ui::caption.y+21,instruments[lastKey/5],ui::teal,ui::mono);
+        const auto bounds=captionBounds();
+        g.frame(bounds,ui::surface);
+        g.text(bounds.x+12,bounds.y+21,instruments[lastKey/5],ui::teal,ui::mono);
         int mode=int(a[gestureId(lastKey/5)]);
         auto point=contacts[lastKey/5];
         bool muted=lastKey%5==1||lastKey%5==3;
@@ -116,7 +142,7 @@ struct Workshop {
             else if(point.face==foundry::Areas::bend)name=muted?"Bend  /  Muted":"Bend  /  Open";
             else name=muted?"Side  /  Muted":"Side  /  Open";
         }else if(mode&&lastKey%5!=4)name=gestureNames[mode];
-        g.text(ui::caption.x+90,ui::caption.y+21,name,ui::paper,ui::bold);
+        g.text(bounds.x+90,bounds.y+21,name,ui::paper,ui::bold);
     }
     mutable SurfacePad pointPad;
     pm::ui::PointPad::Data pointData(int d)const{
@@ -195,11 +221,29 @@ struct Workshop {
     }
 #include "Performance.hpp"
     int bell=0,page=0,slot=1,view=1;
+    bool nativeWorkspaceActive=false,controlsBrowserActive=false;
     const char* message="Shared files in ~/.foundry";
     float a[parameterCount]{};
     Workshop(){studioPanel.options.instrumentOwned=true;for(int i=0;i<total;i++)a[i]=spec(i).start;}
     int base()const{return baseFor(bell);}
-    int playId(int j)const{constexpr int fields[]={0,1,2,19,9,21,4};return base()+fields[j];}
+    // Slot 7 is local audition velocity. The rows below it expose four
+    // existing controls from the Mallet and Shell tabs.
+    static constexpr int playFields[]={0,1,2,19,9,21,4,-1,20,22,25,26};
+    static constexpr int playVisibleRows=4, playMaxScroll=int(std::size(playFields))/2-playVisibleRows;
+    static constexpr ui::Rect playRail{1090,132,8,424};
+    int playScrollRow=0;
+    ui::Rect playThumb()const{
+        constexpr int height=playRail.h*playVisibleRows/(playVisibleRows+playMaxScroll);
+        return {playRail.x,playRail.y+(playRail.h-height)*playScrollRow/playMaxScroll,playRail.w,height};
+    }
+    int playId(int j)const{return base()+playFields[j];}
+    bool playPanelVisible()const{return !page&&!compact&&!picking&&!pointPad.open&&!keyEditor.open();}
+    bool scrollControls(int x,int y,double steps){
+        if(!steps||!playPanelVisible()||!ui::side.contains(x,y))return false;
+        if(!input.active()&&strikes.drag<0)
+            playScrollRow=std::clamp(playScrollRow+(steps>0?-1:1),0,playMaxScroll);
+        return true;
+    }
     float* values(){return a+base();}
     int id(int row)const{
         if(page==3){constexpr int player[]={167,168,169,170,-1,-1,-1};return player[row];}
@@ -260,24 +304,30 @@ struct Workshop {
     }
     int at(int x,int y)const{
         if(picking)return -1;
-        if(!compact&&!page&&pm::ui::auditionDial(true).contains(x,y))return Depths::id(Velocity,bell);
+        if(playPanelVisible()){
+            for(int slot=0;slot<2*playVisibleRows;++slot){
+                const int j=slot+2*playScrollRow;
+                if(j==7){
+                    if(pm::ui::playDial(slot,true).contains(x,y))return Depths::id(Velocity,bell);
+                    continue;
+                }
+                const int i=playId(j),var=variationFor(bell,i);
+                if(ui::playDial(slot).contains(x,y))return i;
+                if(var>=0&&ui::playDial(slot,true).contains(x,y))return var;
+            }
+            return -1;
+        }
         if(ui::strikePanel.contains(x,y))return -1;
-        if(compact||page==13||page==6||!ui::side.contains(x,y))return -1;
+        if(!page||compact||page==13||page==6||!ui::side.contains(x,y))return -1;
         if(page==12){
             if(ui::stepDial(ui::velocity).contains(x,y))return total;
             if(ui::stepDial(ui::timing).contains(x,y))return total+1;
             return -1;
         }
         for(int j=0;j<7;++j){
-            if(page){
-                if(ui::row(j).contains(x,y)){
-                    int i=id(j);if(foundry::canonical::retired(i))return -1;int v=variationFor(bell,i);
-                    return v>=0&&pm::ui::pairedRow(ui::row(j),true).contains(x,y)?v:i;
-                }
-            }else{
-                int id=playId(j),var=variationFor(bell,id);
-                if(ui::playDial(j).contains(x,y))return id;
-                if(var>=0&&ui::playDial(j,true).contains(x,y))return var;
+            if(ui::row(j).contains(x,y)){
+                int i=id(j);if(foundry::canonical::retired(i))return -1;int v=variationFor(bell,i);
+                return v>=0&&pm::ui::pairedRow(ui::row(j),true).contains(x,y)?v:i;
             }
         }
         return -1;
@@ -507,9 +557,16 @@ struct Workshop {
             return true;
         }
         if(editPoint(x,y,true,reverse,write))return true;
-        if(!page&&!compact){
+        if(playPanelVisible()&&playRail.contains(x,y)){
+            const auto thumb=playThumb();
+            if(y<thumb.y)playScrollRow=0;
+            else if(y>=thumb.y+thumb.h)playScrollRow=playMaxScroll;
+            return true;
+        }
+        if(playPanelVisible()){
+            const int velocitySlot=7-2*playScrollRow;
             int id=Depths::id(Velocity,bell);
-            auto outer=pm::ui::auditionDial(true);
+            auto outer=pm::ui::playDial(velocitySlot,true);
             if(outer.contains(x,y)){
                 if(learn==-2){learn=id;message="Move a MIDI controller";return true;}
                 return outer.start(input,id,x,y,{"%"});
@@ -576,10 +633,13 @@ struct Workshop {
         if(i<0)return false;
         if(learn==-2&&!meter(i)){learn=i;message="Move a MIDI controller";return true;}
         if(!page){
-            for(int j=0;j<7;++j){
-                auto dial=ui::playDial(j,i==variationFor(bell,playId(j)));
+            for(int slot=0;slot<2*playVisibleRows;++slot){
+                const int j=slot+2*playScrollRow;
+                if(j==7)continue;
+                auto dial=ui::playDial(slot,i==variationFor(bell,playId(j)));
                 if(dial.contains(x,y))return dial.start(input,i,x,y,units(i));
             }
+            return false;
         }
         for(int j=0;j<7;++j)if(ui::row(j).contains(x,y)){
             auto r=ui::row(j);
@@ -633,7 +693,10 @@ struct Workshop {
     void background(ui::Painter& g,int active,bool threeD)const{
         using namespace ui;
         g.fill({0,0,Canvas::width,Canvas::height},backgroundColor);
-        g.frame(viewport,well,13);
+        if(nativeWorkspaceActive){
+            g.fill({viewport.x,stage.y-3,viewport.w,viewport.y+viewport.h-stage.y+3},well);
+            g.fill({650,66,470,520},surface);
+        }else g.frame(viewport,well,13);
         if(!threeD)for(int i=0;i<2;i++){
             auto r=ui::flatPad(i);
             bool lit=active==2*i||active==(i?1:3);
@@ -655,7 +718,8 @@ struct Workshop {
     }
     void toolbar(ui::Painter& g,const foundry::Pose& pose,bool threeD)const{
         using namespace ui;
-        g.text(169,111,"Ctrl-click a key: execution profile",ui::sand,ui::tiny);
+        if(!nativeWorkspaceActive)
+            g.text(169,111,"Ctrl-click a key: execution profile",ui::sand,ui::tiny);
         g.frame({28,86,threeD?121:82,39},surface,7);
         g.fill(model,threeD?teal:raised,4);
         g.fill(vibration,pose.vibrate?teal:raised,4);
@@ -733,25 +797,31 @@ struct Workshop {
         char s[64];
         snprintf(s,sizeof s,"Play    /    BELL %d    /    CH %d",bell+1,bell+1);
         g.text(665,99,s,sand,bold);
-        g.frame({660,120,444,452},surface,11);
-        pm::ui::playGrid(g,input,nullptr,true);
-        pm::ui::pairTitle(g,7,"Velocity");
-        int depth=Depths::id(Velocity,bell);
-        pm::ui::auditionDial(true).paint(g,input,depth,a[depth],0,100,{"%"},controller(depth));
-        pm::ui::auditionDial().paint(g,input,StrikePanel::firstEntry+2,strikes.targets[bell].velocity,1,127,{});
-        for(int j=0;j<7;++j){
+        if(!nativeWorkspaceActive)g.frame({660,120,444,452},surface,11);
+        g.fill(playRail,well,4);
+        g.fill(playThumb(),sand,4);
+        for(int slot=0;slot<2*playVisibleRows;++slot){
+            const int j=slot+2*playScrollRow;
+            if(j==7){
+                pm::ui::pairTitle(g,slot,"Velocity");
+                int depth=Depths::id(Velocity,bell);
+                playDial(slot,true).paint(g,input,depth,a[depth],0,100,{"%"},controller(depth));
+                auto dial=playDial(slot);
+                dial.cc={};
+                dial.paint(g,input,StrikePanel::firstEntry+2,strikes.targets[bell].velocity,1,127,{});
+                continue;
+            }
             int i=playId(j),f=fieldOf(i),var=variationFor(bell,i);
             auto k=spec(i);
-            pm::ui::pairTitle(g,j,f==3?"Classic position":k.name);
+            pm::ui::pairTitle(g,slot,k.name);
             double contact=-1;
-            if(active&&a[var]>0&&!(f==3&&pose.target.face)){
+            if(active&&var>=0&&a[var]>0&&(f==0||f==1||f==2||f==9||f==4)){
                 float actual=f==0?pose.hz:f==1?pose.decay:f==2?pose.hardness*100:
-                    f==3?pose.position*100:f==9?pose.angle*57.29578f:
-                    f==8?pose.grip*100:a[i]+pose.level;
+                    f==9?pose.angle*57.29578f:a[i]+pose.level;
                 contact=std::clamp((actual-k.low)/(k.high-k.low),0.f,1.f);
             }
-            auto dial=playDial(j);if(var<0){dial.ring=0;dial.value.w*=2;}dial.paint(g,input,i,a[i],k.low,k.high,units(i),controller(i),amber,contact);
-            if(var>=0)playDial(j,true).paint(g,input,var,a[var],0,100,{"%"},controller(var),teal);
+            auto dial=playDial(slot);if(var<0){dial.ring=0;dial.value.w*=2;}dial.paint(g,input,i,a[i],k.low,k.high,units(i),controller(i),amber,contact);
+            if(var>=0)playDial(slot,true).paint(g,input,var,a[var],0,100,{"%"},controller(var),teal);
         }
     }
     void draw(ui::Painter& g,foundry::Pose& camera,bool activeNote,bool modelView){
@@ -777,6 +847,17 @@ struct Workshop {
         drawContent(g,camera,activeNote,modelView);
         if(stripVisible())studioPanel.paint(g,micStrip());
     }
+    const char* choiceName(int i,float v){
+        const char* options[]={"Off","On","Off","Off","Off"};
+        const char* wood[]={"Wood","Rubber","Nylon","Felt"};
+        const char* clocks[]={"Stopped","Internal","Host"};
+        return i==gestureId(bell,openingCurve)?curveNames[int(v)]:
+            i==gestureId(bell,stickZone)?zoneNames[int(v)]:i==gestureId(bell,gestureCCs)?options[int(v)]:
+            i==part(bell,mountId)&&v==0?(bells[int(values()[6])].handheld?"Handheld (profile)":"Clamped (profile)"):i==160?sectionNames[int(v)+(v>4?3:0)]:i==162?clocks[int(v)]:
+            fieldOf(i)==18?wood[int(v)]:fieldOf(i)==23?materials[materialOf(values())].name:
+            slotOf(i)>=0?options[int(v)]:studioOption(partAlias(i),int(v));
+    }
+
     void drawContent(ui::Painter& g,foundry::Pose& pose,bool active,bool threeD){
         using namespace ui;
         header(g);
@@ -786,7 +867,7 @@ struct Workshop {
         g.frame(tabs,well,8);
         if(compact)g.button(tabs.inset(5),"Restore controls",true);
         else for(int j=0;j<8;j++){
-            bool on=page==j+start&&j<7;
+            bool on=!controlsBrowserActive&&page==j+start&&j<7;
             g.fill(tab(j),on?teal:surface,4);
             g.center(tab(j),j==7?(start?"Back":"More"):names[j+start],on?ink:paper);
         }
@@ -806,7 +887,7 @@ struct Workshop {
         if(keyEditor.open()){keyEditor.paint(g,input,book());foundry::Pose previewPose;shape(previewPose,keyEditor.draft.part);keyEditor.preview(g,previewPose,book());return;}
         if(pointPad.open){pointPad.paint(g,input,pointData(bell),true);return;}
         if(!page&&!compact){playPanel(g,pose,active);return;}
-        g.frame(side,surface,12);
+        if(!nativeWorkspaceActive)g.frame(side,surface,12);
         if(compact){
             g.text(664,89,"PERFORMANCE",sand);
             g.button(restore,"Restore controls");
@@ -834,14 +915,7 @@ struct Workshop {
             }
             int i=id(j);if(foundry::canonical::retired(i))continue;auto k=spec(i);float v=a[i];
             if(discrete(i)){
-                const char* options[]={"Off","On","Off","Off","Off"};
-                const char* wood[]={"Wood","Rubber","Nylon","Felt"};
-                const char* clocks[]={"Stopped","Internal","Host"};
-                const char* choice=i==gestureId(bell,openingCurve)?curveNames[int(v)]:
-                    i==gestureId(bell,stickZone)?zoneNames[int(v)]:i==gestureId(bell,gestureCCs)?options[int(v)]:
-                    i==part(bell,mountId)&&v==0?(bells[int(values()[6])].handheld?"Handheld (profile)":"Clamped (profile)"):i==160?sectionNames[int(v)+(v>4?3:0)]:i==162?clocks[int(v)]:
-                    fieldOf(i)==18?wood[int(v)]:fieldOf(i)==23?materials[materialOf(values())].name:
-                    slotOf(i)>=0?options[int(v)]:studioOption(partAlias(i),int(v));
+                const char* choice=choiceName(i,v);
                 snprintf(s,sizeof s,"%s     /     %s%s    >",k.name,choice,fieldOf(i)==23&&!v?" (profile)":"");
                 auto r=rowButton(j);r.w-=76;
                 g.button(r,s,i==162&&v);
