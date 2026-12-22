@@ -140,6 +140,7 @@ class Editor final : public UI {
     NativeWorkspace native{wk};
 #ifdef FOUNDRY_PORTABLE_UI
     SoftwareCanvas overlay;
+    SoftwareCanvas::Buffer<uint32_t> filteredScene;
 #endif
 #endif
 
@@ -518,7 +519,12 @@ class Editor final : public UI {
         native.canvas=canvas;
         native.prepareDraw(threeD);
 #endif
+#ifndef PULSO_BROWSER_UI
+        const double density=threeD&&native.workspaceVisible()?std::max(canvas.scale(),native.sceneRasterScale()):0;
+        display.paint(canvas,wk,pose,active,threeD,density);
+#else
         display.paint(canvas,wk,pose,active,threeD);
+#endif
         auto& screen=display.screen;
 #ifndef PULSO_BROWSER_UI
         constexpr auto background=foundryNativeColor(ui::backgroundColor);
@@ -554,7 +560,12 @@ class Editor final : public UI {
                 if(native.workspaceState.browsing()&&&region==&layout.regions[pm::ui::InstrumentLayout::Controls])continue;
                 const auto r=region.source;
                 const int x=display.pixel(r.x),y=display.pixel(r.y);
-                upload(screen,{x,y,display.pixel(r.x+r.w)-x,display.pixel(r.y+r.h)-y},region.destination);
+                const ui::Rect crop{x,y,display.pixel(r.x+r.w)-x,display.pixel(r.y+r.h)-y};
+                const auto target=region.destination;
+                if(threeD&&&region==&layout.regions[pm::ui::InstrumentLayout::Viewer]){
+                    display.resample(screen,crop,filteredScene,target.w,target.h);
+                    upload(filteredScene,{0,0,target.w,target.h},target);
+                }else upload(screen,crop,target);
             }
             for(auto r:{layout.controlsToolbar,layout.divider,layout.bottomDivider})upload(overlay.screen,r,r);
         }else{
@@ -590,7 +601,10 @@ class Editor final : public UI {
                 auto image=cairo_image_surface_create_for_data(reinterpret_cast<unsigned char*>(pixels.data()),
                             CAIRO_FORMAT_ARGB32,width,height,width*4);
                 cairo_surface_set_device_scale(image,double(width)/W,double(height)/H);
-                cairo_set_source_surface(c,image,ui::stage.x,ui::stage.y);cairo_paint(c);cairo_surface_destroy(image);
+                cairo_set_source_surface(c,image,ui::stage.x,ui::stage.y);
+                cairo_pattern_set_filter(cairo_get_source(c),CAIRO_FILTER_GOOD);
+                cairo_paint(c);
+                cairo_surface_destroy(image);
             }else g.center(ui::stage,"3D unavailable  /  Use the piano below",ui::paper);
         }
         wk.draw(g,pose,active>=0&&active!=4,threeD);
@@ -618,8 +632,9 @@ class Editor final : public UI {
             cairo_rectangle_t bounds{0,0,Canvas::width,Canvas::height};
             auto surface=cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,&bounds);
             auto recording=cairo_create(surface);
-            const auto& viewer=layout.regions[pm::ui::InstrumentLayout::Viewer];
-            paintLegacy(recording,std::min(2.,double(viewer.destination.w)/viewer.source.w));
+            double scaleX=1,scaleY=1;
+            cairo_surface_get_device_scale(cairo_get_target(c),&scaleX,&scaleY);
+            paintLegacy(recording,native.sceneRasterScale(std::max(scaleX,scaleY)));
             cairo_destroy(recording);
             layout.drawPanels(g);
             for(const auto& region:layout.regions){

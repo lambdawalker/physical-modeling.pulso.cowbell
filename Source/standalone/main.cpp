@@ -45,6 +45,7 @@ static void audio(void*,Uint8* data,int bytes){
 }
 #include "SoftwareCanvas.hpp"
 static SoftwareCanvas display,workspaceOverlay;
+static SoftwareCanvas::Buffer<uint32_t> filteredScene;
 static Pose pose;
 static bool threeD=true;
 static float strength;
@@ -84,7 +85,9 @@ void draw(){
     }
     SDL_GetWindowSize(window,&native.canvas.w,&native.canvas.h);
     native.prepareDraw(threeD);
-    display.paint(canvas,wk,pose,active,threeD);
+    const double deviceScale=std::max(double(surface->w)/native.canvas.w,double(surface->h)/native.canvas.h);
+    const double density=threeD&&native.workspaceVisible()?std::max(canvas.scale(),native.sceneRasterScale(deviceScale)):0;
+    display.paint(canvas,wk,pose,active,threeD,density);
     auto& screen=display.screen;
     SDL_Rect dst{canvas.x(),canvas.y(),screen.w,screen.h};
     constexpr auto background=foundryNativeColor(ui::backgroundColor);
@@ -94,12 +97,22 @@ void draw(){
     if(!src)return;
     if(native.workspaceVisible()){
         const auto layout=native.workspace();
-        auto blit=[&](SDL_Surface* source,ui::Rect pixels,ui::Rect bounds){
+        auto blit=[&](SDL_Surface* source,ui::Rect pixels,ui::Rect bounds,bool filter=false){
             SDL_Rect region{pixels.x,pixels.y,pixels.w,pixels.h};
             auto sx=[&](int x){return x*surface->w/layout.width;};
             auto sy=[&](int y){return y*surface->h/layout.height;};
             SDL_Rect target{sx(bounds.x),sy(bounds.y),
                 sx(bounds.x+bounds.w)-sx(bounds.x),sy(bounds.y+bounds.h)-sy(bounds.y)};
+            if(filter&&target.w>0&&target.h>0){
+                display.resample(screen,pixels,filteredScene,target.w,target.h);
+                auto* filtered=SDL_CreateRGBSurfaceWithFormatFrom(filteredScene.data.data(),
+                    target.w,target.h,32,target.w*4,SDL_PIXELFORMAT_RGB888);
+                if(filtered){
+                    SDL_BlitSurface(filtered,nullptr,surface,&target);
+                    SDL_FreeSurface(filtered);
+                    return;
+                }
+            }
             SDL_BlitScaled(source,&region,surface,&target);
         };
         if(workspaceOverlay.screen.data.empty()){
@@ -120,7 +133,8 @@ void draw(){
             if(overlaySurface&&native.workspaceState.browsing()&&&region==&layout.regions[pm::ui::InstrumentLayout::Controls])continue;
             const auto r=region.source;
             const int x=display.pixel(r.x),y=display.pixel(r.y);
-            blit(src,{x,y,display.pixel(r.x+r.w)-x,display.pixel(r.y+r.h)-y},region.destination);
+            const bool scene=threeD&&&region==&layout.regions[pm::ui::InstrumentLayout::Viewer];
+            blit(src,{x,y,display.pixel(r.x+r.w)-x,display.pixel(r.y+r.h)-y},region.destination,scene);
         }
         if(overlaySurface){
             for(auto r:{layout.controlsToolbar,layout.divider,layout.bottomDivider})blit(overlaySurface,r,r);

@@ -33,6 +33,15 @@ struct NativeWorkspace {
                 workspaceState.splitFor(portrait),workspaceState.heightFor(portrait),coverScene};
     }
 
+    double sceneRasterScale(double deviceScale=1)const{
+        const auto scene=workspace().regions[pm::ui::InstrumentLayout::Viewer];
+        const double scale=std::max(double(scene.destination.w)/scene.source.w,
+                                    double(scene.destination.h)/scene.source.h);
+        // Round up to a quarter step to limit reallocations while dragging.
+        // The cap bounds memory and software raster work on large displays.
+        return std::min(2.,std::ceil(scale*deviceScale*1.4*4)/4);
+    }
+
     void prepareDraw(bool threeD){
         coverScene=threeD;
         wk.nativeWorkspaceActive=workspaceVisible();

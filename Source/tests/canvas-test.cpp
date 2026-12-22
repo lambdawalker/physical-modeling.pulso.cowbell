@@ -158,6 +158,12 @@ int main(){
         assert(pick.point.face==Areas::front&&std::abs(pick.point.y-64)<7);
     }
     w.setSceneClip(ui::stage);
+    SoftwareCanvas::Buffer<uint32_t> sample,filtered;
+    sample.resize(4,4);
+    sample[1][1]=0;sample[1][2]=0xffffff;
+    sample[2][1]=0xffffff;sample[2][2]=0;
+    SoftwareCanvas::resample(sample,{1,1,2,2},filtered,1,1);
+    assert(filtered[0][0]==0x7f7f7f||filtered[0][0]==0x808080);
     w.rack=true;w.pointer={};p.resetView();
     w.a[slotsId]=maxSlots;w.bell=maxSlots-1;w.clampSelection();
     for(w.page=0;w.page<17;w.page++)display.paint({1120,800},w,p,-1,false);
