@@ -25,11 +25,8 @@ struct NativeWorkspace {
 
     pm::ui::InstrumentLayout workspace() const {
         constexpr ui::Rect tools{16,84,628,42};
-        constexpr int statusY=ui::stage.y+ui::stage.h;
-        constexpr ui::Rect status{ui::viewport.x,statusY,ui::viewport.w,
-                                  ui::viewport.y+ui::viewport.h-statusY};
         const bool portrait=canvas.h>canvas.w;
-        return {canvas.w,canvas.h,{650,66,470,520},Canvas::height,tools,ui::stage,status,
+        return {canvas.w,canvas.h,{650,66,470,520},Canvas::height,tools,ui::stage,
                 workspaceState.splitFor(portrait),workspaceState.heightFor(portrait),coverScene};
     }
 

@@ -758,7 +758,7 @@ struct Workshop {
                     g.line(crossX,crossY+3*d,crossX,crossY+9*d,teal,2);
                 }
             }
-            if(modeHover)g.text(28,561,styles[view],teal,regular);
+            if(modeHover&&!nativeWorkspaceActive)g.text(28,561,styles[view],teal,regular);
             g.frame(focus,raised,8);
             g.center({focus.x+14,focus.y,focus.w-14,focus.h},rack?"Focus bell":"Show kit",paper);
             x=focus.x+16;y=focus.cy();
@@ -770,6 +770,7 @@ struct Workshop {
             g.frame(resetView,surface,8);
             g.center(resetView,"Reset view",sand,regular);
         }
+        if(nativeWorkspaceActive)return;
         g.fill({28,523,604,1},edge);
         if(threeD&&keyEditor.open()){
             keyEditor.legend(g,book(),543);
