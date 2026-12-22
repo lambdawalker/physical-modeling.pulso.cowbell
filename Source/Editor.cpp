@@ -30,6 +30,7 @@
 #include "vendor/pulso/common/include/pm/ui/file_drag.hpp"
 using MidiDrag = pm::ui::FileDrag;
 #include <cstdio>
+#include <random>
 
 #include "ExecutionEditor.hpp"
 #include "Canonical.hpp"

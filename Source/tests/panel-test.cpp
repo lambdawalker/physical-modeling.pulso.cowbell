@@ -251,7 +251,39 @@ static void checkPanelAdapters(){
     auto midi=w.midiFile(false);assert(midi.size()>22&&midi[0]=='M'&&midi[1]=='T');
 }
 
+static void checkRandomizeBells(){
+    Workshop w;
+    w.bell=1;
+    w.a[slotsId]=3;
+    constexpr int fields[]={0,1,19,20,24,25,27,28,29};
+    std::vector<int> writes;
+    auto write=[&](int id,float value){
+        assert(value>=spec(id).low&&value<=spec(id).high);
+        writes.push_back(id);
+        w.a[id]=value;
+    };
+    w.randomizeBells(false,write);
+    assert(writes.size()==std::size(fields));
+    for(unsigned i=0;i<writes.size();++i)assert(writes[i]==baseFor(1)+fields[i]);
+    assert(w.a[baseFor(0)]==spec(baseFor(0)).start&&w.a[baseFor(2)]==spec(baseFor(2)).start);
+
+    writes.clear();
+    float before[3][std::size(fields)];
+    for(int bell=0;bell<3;++bell)
+        for(unsigned i=0;i<std::size(fields);++i)
+            before[bell][i]=w.a[baseFor(bell)+fields[i]];
+    w.randomizeBells(true,write);
+    assert(writes.size()==3*std::size(fields));
+    for(int bell=0;bell<3;++bell)
+        for(unsigned i=0;i<std::size(fields);++i){
+            const int id=baseFor(bell)+fields[i];
+            assert(writes[bell*std::size(fields)+i]==id);
+            assert(std::abs(w.a[id]-before[bell][i])<=.2f*std::abs(before[bell][i])+1e-4f);
+        }
+}
+
 int main(){
+    checkRandomizeBells();
     checkPanelAdapters();
     checkPiano();
     checkContact();

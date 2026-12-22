@@ -6,6 +6,7 @@
 #include "SurfacePad.hpp"
 #include "Canonical.hpp"
 #include "vendor/pulso/common/include/pm/midi/file.hpp"
+#include <random>
 
 struct Workshop {
     pm::ui::StudioPanel studioPanel{parameterCount,ui::stage,false,.55f,1.65f,pm::model::bell,parameterCount+int(pm::dsp::studio::microphone)+int(pm::dsp::studio::extension(maxSlots))};
@@ -235,6 +236,32 @@ struct Workshop {
     ui::Rect playThumb()const{
         constexpr int height=playRail.h*playVisibleRows/(playVisibleRows+playMaxScroll);
         return {playRail.x,playRail.y+(playRail.h-height)*playScrollRow/playMaxScroll,playRail.w,height};
+    }
+    template<class Write>void randomizeBells(bool all,Write write){
+        static thread_local std::mt19937 random(std::random_device{}());
+        struct Range { int field; float low,high; };
+        // These trim the existing profile's pitch, decay and geometry.
+        // Keep material, mic routing, gain and note assignments intact.
+        constexpr Range ranges[]={
+            {0,480,605},{1,.45f,.95f},{19,48,75},{20,16,24},
+            {24,.86f,1.15f},{25,88,112},{27,93,107},{28,92,108},{29,92,108}
+        };
+        const int first=all?0:bell;
+        const int end=all?slots(a):bell+1;
+        for(int slot=first;slot<end;++slot){
+            for(const auto range:ranges){
+                const int id=baseFor(slot)+range.field;
+                auto low=range.low,high=range.high;
+                if(all){
+                    const auto limits=spec(id);
+                    const auto current=std::clamp(a[id],limits.low,limits.high);
+                    const float radius=.2f*std::abs(current);
+                    low=std::max(limits.low,current-radius);
+                    high=std::min(limits.high,current+radius);
+                }
+                write(id,std::uniform_real_distribution<float>{low,high}(random));
+            }
+        }
     }
     int playId(int j)const{return base()+playFields[j];}
     bool playPanelVisible()const{return !page&&!compact&&!picking&&!pointPad.open&&!keyEditor.open();}
@@ -607,7 +634,7 @@ struct Workshop {
             if(ui::transport.contains(x,y)){write(162,a[162]?0:1);return true;}
             return false;
         }
-        for(int j=0;j<8;j++)if(ui::tab(j).contains(x,y)){
+        for(int j=0;j<8;j++)if(ui::tab(j+int(nativeWorkspaceActive),nativeWorkspaceActive).contains(x,y)){
             pointPad.open=false;bool more=page>=7&&page<14;page=j==7?(more?0:7):j+(more?7:0);if(page==10){studioPanel.open=true;studioPanel.expanded=false;studioPanel.page=pm::ui::StudioPanel::space;}return true;
         }
         if(page==12){
@@ -867,10 +894,18 @@ struct Workshop {
         int start=page>=7&&page<14?7:0;
         g.frame(tabs,well,8);
         if(compact)g.button(tabs.inset(5),"Restore controls",true);
-        else for(int j=0;j<8;j++){
-            bool on=!controlsBrowserActive&&page==j+start&&j<7;
-            g.fill(tab(j),on?teal:surface,4);
-            g.center(tab(j),j==7?(start?"Back":"More"):names[j+start],on?ink:paper);
+        else{
+            if(nativeWorkspaceActive){
+                const auto all=tab(0,true);
+                g.fill(all,controlsBrowserActive?teal:surface,4);
+                g.center(all,"All",controlsBrowserActive?ink:paper);
+            }
+            for(int j=0;j<8;j++){
+                const bool on=!controlsBrowserActive&&page==j+start&&j<7;
+                const auto bounds=tab(j+int(nativeWorkspaceActive),nativeWorkspaceActive);
+                g.fill(bounds,on?teal:surface,4);
+                g.center(bounds,j==7?(start?"Back":"More"):names[j+start],on?ink:paper);
+            }
         }
         if(picking){
             g.frame({16,73,1088,486},well,12);

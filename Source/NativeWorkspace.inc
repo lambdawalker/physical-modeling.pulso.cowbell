@@ -80,7 +80,11 @@ struct NativeWorkspace {
     }
 
     pm::ui::ControlGrid controlGrid(const pm::ui::InstrumentLayout& layout) const {
-        return {layout.controls,layout.controlsToolbar,int(visibleControls.size())};
+        return {layout.controls,layout.controlsToolbar,int(visibleControls.size()),90};
+    }
+
+    static ui::Rect randomizeButton(ui::Rect toolbar,bool all){
+        return {toolbar.x+(all?46:5),toolbar.y+5,all?44:36,30};
     }
 
     std::pair<int,int> editorPoint(int x,int y) {
@@ -123,6 +127,8 @@ struct NativeWorkspace {
         auto grid=controlGrid(layout);
         workspaceState.firstRow=std::clamp(workspaceState.firstRow,0,grid.lastRow());
         grid.draw(painter,workspaceState.search,workspaceState.browsing(),workspaceState.firstRow);
+        pm::ui::drawDiceButton(painter,randomizeButton(layout.controlsToolbar,false),false);
+        pm::ui::drawDiceButton(painter,randomizeButton(layout.controlsToolbar,true),true);
         if(!workspaceState.browsing())return;
         if(visibleControls.empty()){
             painter.center({grid.panel.x,grid.panel.y+8,grid.panel.w,32},"No matching controls",sand);
@@ -167,10 +173,19 @@ struct NativeWorkspace {
             wk.input.cancel();workspaceState.search.focus();return true;
         }
         workspaceState.search.blur();
-        if(grid.all().contains(x,y)){workspaceState.all=true;workspaceState.search.clear();workspaceState.firstRow=0;return true;}
+        const auto [localX,localY]=editorPoint(x,y);
+        if(ui::tab(0,true).contains(localX,localY)){
+            workspaceState.all=true;workspaceState.search.clear();workspaceState.firstRow=0;
+            return true;
+        }
+        const bool all=randomizeButton(layout.controlsToolbar,true).contains(x,y);
+        if(all||randomizeButton(layout.controlsToolbar,false).contains(x,y)){
+            wk.input.cancel();
+            wk.randomizeBells(all,write);
+            return true;
+        }
         if(!workspaceState.search.empty()&&grid.clear().contains(x,y)){workspaceState.search.clear();workspaceState.firstRow=0;return true;}
         if(!workspaceState.browsing()||!layout.controls.contains(x,y)){
-            const auto [localX,localY]=editorPoint(x,y);
             if(ui::tabs.contains(localX,localY)){workspaceState.all=false;workspaceState.search.clear();}
             return false;
         }

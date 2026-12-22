@@ -26,7 +26,11 @@ constexpr Rect focus{430,93,106,25},resetView{544,93,88,25};
 constexpr Rect flatPad(int i){return {stage.x+308*i,stage.y,296,stage.h};}
 constexpr Rect caption{stage.cx()-112,stage.y+stage.h-48,224,32};
 constexpr Rect tabs{16,590,1088,40};
-constexpr Rect tab(int j){return {21+j*135,595,132,30};}
+constexpr Rect tab(int j,bool includeAll=false){
+    if(!includeAll)return {21+j*135,595,132,30};
+    constexpr int step=120;
+    return {tabs.x+5+j*step,595,step-3,30};
+}
 using pm::ui::Piano;
 constexpr Rect strikePanel{16,638,260,146};
 constexpr Rect frontView{232,645,28,28},bendView{232,680,28,28},sideView{232,715,28,28},
