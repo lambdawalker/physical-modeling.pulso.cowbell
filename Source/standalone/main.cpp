@@ -15,10 +15,10 @@
 #include "vendor/pulso/common/include/pm/ui/file_drag.hpp"
 using MidiDrag = pm::ui::FileDrag;
 #include "Panel.hpp"
-#include "vendor/pulso/common/include/pm/ui/instrument_layout.hpp"
+#include "vendor/pulso/common/include/pm/ui/native_workspace.hpp"
 #include "../NativeWorkspace.inc"
 static Workshop wk;
-static NativeWorkspace native{wk};
+static FoundryWorkspace native{wk};
 #include "font.inc"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
@@ -96,7 +96,7 @@ void draw(){
     auto src=SDL_CreateRGBSurfaceWithFormatFrom(screen.data.data(),screen.w,screen.h,32,screen.w*4,SDL_PIXELFORMAT_RGB888);
     if(!src)return;
     if(native.workspaceVisible()){
-        const auto layout=native.workspace();
+        const auto layout=native.layout();
         auto blit=[&](SDL_Surface* source,ui::Rect pixels,ui::Rect bounds,bool filter=false){
             SDL_Rect region{pixels.x,pixels.y,pixels.w,pixels.h};
             auto sx=[&](int x){return x*surface->w/layout.width;};
@@ -123,14 +123,15 @@ void draw(){
         overlay.resize(layout.width,layout.height);
         workspaceOverlay.fill({0,0,overlay.w,overlay.h},ui::backgroundColor);
         layout.drawPanels(workspaceOverlay);
-        native.drawWorkspace(workspaceOverlay,layout);
+        native.drawWorkspace(workspaceOverlay);
         auto overlaySurface=SDL_CreateRGBSurfaceWithFormatFrom(overlay.data.data(),overlay.w,overlay.h,32,overlay.w*4,SDL_PIXELFORMAT_RGB888);
         if(overlaySurface){
+            blit(overlaySurface,layout.viewerToolbar,layout.viewerToolbar);
             blit(overlaySurface,layout.viewer,layout.viewer);
             blit(overlaySurface,layout.controls,layout.controls);
         }
         for(const auto& region:layout.regions){
-            if(overlaySurface&&native.workspaceState.browsing()&&&region==&layout.regions[pm::ui::InstrumentLayout::Controls])continue;
+            if(overlaySurface&&native.state.browsing()&&&region==&layout.regions[pm::ui::InstrumentLayout::Controls])continue;
             const auto r=region.source;
             const int x=display.pixel(r.x),y=display.pixel(r.y);
             const bool scene=threeD&&&region==&layout.regions[pm::ui::InstrumentLayout::Viewer];
@@ -242,36 +243,34 @@ int main(int argc,char** argv){
             const bool workspaceHandled=[&]{
                 if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){
                     wk.studioPanel.blur();
-                    native.workspaceState.search.blur();
-                    native.workspaceState.search.point(false);
-                    native.workspaceState.handle=pm::ui::WorkspaceInteraction::Handle::None;
-                    native.browserKnob=-1;
+                    native.state.search.blur();
+                    native.state.search.point(false);
+                    native.state.handle=pm::ui::WorkspaceInteraction::Handle::None;
+                    native.drag=-1;
                 }
                 if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_LEAVE)
-                    if(native.workspaceState.search.point(false))dirty=true;
+                    if(native.state.search.point(false))dirty=true;
                 if(e.type==SDL_KEYDOWN){
                     const auto key=e.key.keysym.sym;
                     const auto mods=e.key.keysym.mod;
                     const bool find=(mods&(KMOD_CTRL|KMOD_GUI))&&key==SDLK_f;
                     const bool modified=mods&(KMOD_CTRL|KMOD_ALT|KMOD_GUI);
-                    if((!e.key.repeat||native.workspaceState.search.focused)&&native.searchKey(key,modified,find))return true;
+                    if((!e.key.repeat||native.state.search.focused)&&native.key(key,modified,find,wk.input))return true;
                 }
                 if(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){
                     if(e.type==SDL_MOUSEBUTTONDOWN&&native.workspacePress(e.button.x,e.button.y,e.button.button==SDL_BUTTON_RIGHT,write)){
                         dirty=true;return true;
                     }
-                    if(e.type==SDL_MOUSEBUTTONUP&&(native.browserKnob>=0||native.workspaceState.handle!=pm::ui::WorkspaceInteraction::Handle::None)){
-                        native.browserKnob=-1;native.workspaceState.handle=pm::ui::WorkspaceInteraction::Handle::None;dirty=true;return true;
+                    if(e.type==SDL_MOUSEBUTTONUP&&(native.drag>=0||native.state.handle!=pm::ui::WorkspaceInteraction::Handle::None)){
+                        native.drag=-1;native.state.handle=pm::ui::WorkspaceInteraction::Handle::None;dirty=true;return true;
                     }
-                    const auto [x,y]=native.editorPoint(e.button.x,e.button.y);
+                    const auto [x,y]=native.point(e.button.x,e.button.y,true);
+                    if(e.type==SDL_MOUSEBUTTONUP)native.release();
                     e.button.x=x;e.button.y=y;
                 }else if(e.type==SDL_MOUSEMOTION){
-                    if(native.pointSearch(e.motion.x,e.motion.y))dirty=true;
-                    if(native.workspaceMove(e.motion.x,e.motion.y)){dirty=true;return true;}
-                    if(native.browserKnob>=0){
-                        write(native.browserKnob,wk.turned(native.browserKnob,e.motion.y));dirty=true;return true;
-                    }
-                    const auto [x,y]=native.editorPoint(e.motion.x,e.motion.y);
+                    if(native.focusedPointer(e.motion.x,e.motion.y))dirty=true;
+                    if(native.move(e.motion.x,e.motion.y,write)){dirty=true;return true;}
+                    const auto [x,y]=native.point(e.motion.x,e.motion.y,true);
                     e.motion.x=x;e.motion.y=y;
                 }
                 return false;
@@ -396,8 +395,8 @@ int main(int argc,char** argv){
                 }break;
             case SDL_MOUSEWHEEL:{
                 int px,py;SDL_GetMouseState(&px,&py);
-                if(native.workspaceScroll(px,py,e.wheel.y)){dirty=true;break;}
-                const auto [x,y]=native.editorPoint(px,py);
+                if(native.scroll(px,py,e.wheel.y)){dirty=true;break;}
+                const auto [x,y]=native.point(px,py);
                 if(wk.keyEditor.scroll(x,y,e.wheel.y,SDL_GetModState()&KMOD_CTRL,SDL_GetModState()&KMOD_SHIFT,wk.book())){dirty=true;break;}
                 if(wk.scrollControls(x,y,knob<0?e.wheel.y:0)){dirty=true;break;}
                 if(wk.scrollPiano(x,y,e.wheel.x?e.wheel.x:e.wheel.y)){dirty=true;break;}
