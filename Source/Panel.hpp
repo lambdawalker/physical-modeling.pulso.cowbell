@@ -749,7 +749,6 @@ struct Workshop {
         using namespace ui;
         if(!nativeWorkspaceActive)
             g.text(169,111,"Ctrl-click a key: execution profile",ui::sand,ui::tiny);
-        g.frame({28,86,threeD?121:82,39},surface,7);
         g.fill(model,threeD?teal:raised,4);
         g.fill(vibration,pose.vibrate?teal:raised,4);
         unsigned cube=threeD?ink:teal;
