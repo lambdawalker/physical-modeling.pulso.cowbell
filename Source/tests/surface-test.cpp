@@ -236,5 +236,5 @@ int main(){
         assert(e.getParameterValue(total+1)>0&&e.getParameterValue(total)==0);
     }
     sound();automaticContact();routing();geometry();
-    puts("Three work areas, 35 profiles, per-channel aim, stick alignment and 13-bell picking passed.");
+    std::printf("Three work areas, %d profiles, per-channel aim, stick alignment and 13-bell picking passed.\n",bellCount);
 }

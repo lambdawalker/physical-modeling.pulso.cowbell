@@ -39,7 +39,7 @@ Each new shell has 16 resonances. Spectra from different stages of the strike he
 
 The engine models the quick drop after contact separately from the slower ring. Extra damping relaxes over roughly 24 ms at the default decay. A short burst of filtered noise approximates unresolved high frequencies at impact. Moving the stick changes how strongly it excites each mode. Grip, mount, shell material, angle and hardness still shape the result. The plug-in needs no source audio or analysis software.
 
-The estimates include the effects of the player, room, microphone and compression. LP206AVH has a modeled body response inferred from its exposed mouth strikes. The Salsa Series clip offers only a few hits per model. The Ridge Rider drum mix obscured the bell, and the Black Cowbells clip lacked reliable model IDs. Neither informed a new profile. Existing profile numbers are unchanged. Check older DAW automation that stores the profile selector as a fraction of its range, since the selector now has 35 values.
+The estimates include the effects of the player, room, microphone and compression. LP206AVH has a modeled body response inferred from its exposed mouth strikes. The Salsa Series clip offers only a few hits per model. The Ridge Rider drum mix obscured the bell, and the Black Cowbells clip lacked reliable model IDs. Neither informed a new profile. Existing profile numbers are unchanged. Check older DAW automation that stores the profile selector as a fraction of its range, since those additions expanded the selector to 35 values.
 
 ## Comparing the sound
 
@@ -55,6 +55,35 @@ Run the following from the project root on Linux with a C++20 compiler and `uv`.
 uv run Source/tools/reference-check.py --demo /tmp/reference-bells.wav
 uv run Source/tools/reference-check.py --audio ~/dev/cowbell-videos/audio
 ```
+
+## Cuba recording profiles
+
+Foundry ships eight more modeled shells fitted to the Pulso recordings service's Cuba percussion renders. The default four are **Cuba Mambo 1**, **Cuba Bongo 1**, **Cuba Cha Cha 1**, and **Cuba Cha Cha 3**. The three groups provide a low mambo ring, a focused handheld attack, and two contrasting higher pitches. The separate Factory Salsa Kit keeps its earlier bell lineup.
+
+| Profile | Recording preset | Candidate MIDI notes |
+| --- | --- | --- |
+| Cuba Mambo 1 | Hand Percussion 1 | 90–92 |
+| Cuba Mambo 2 | Hand Percussion 2 | 90–92 |
+| Cuba Mambo 3 | Timbales 3 | 78–80 |
+| Cuba Cha Cha 1 | Hand Percussion 4 | 90–92 |
+| Cuba Cha Cha 2 | Hand Percussion 5 | 90–92 |
+| Cuba Cha Cha 3 | Hand Percussion 6 | 90–92 |
+| Cuba Bongo 1 | Hand Percussion 7 | 90–92 |
+| Cuba Bongo 2 | Hand Percussion 8 | 90–92 |
+
+Several bells recur across the presets. In particular, Hand Percussion 3 is labeled Mambo Bell 3, but its main ringing partials and open-strike spectrum match Cha Cha 3 closely. The distinct low Mambo 3 fit uses the Timbales 3 take. Guataca was excluded because it represents a struck blade. The service does not verify articulation labels or physical measurements. Open, body, and damped candidates are inferred from their envelopes and spectra. Shell dimensions and mounts are estimates.
+
+The fit uses three strikes for each neighboring note and leaves velocity 113, take 3 out for validation. Magnitude spectra and modal envelopes estimate frequency, sustained loss, early contact loss, and mouth/body coupling. The measured decay difference between an open and a dry strike scales grip damping at the profile level. The source takes still contain playback, pickup and room coloration. The plug-in plays only the synthesized model and uses the same editable shell and contact parameters as its other bells.
+
+Across 16 held-out open and body hits, mean spectral similarity was **0.897**. The best matching profile from the preceding 35-shell library averaged **0.754**. On eight held-out damped hits, mean absolute error in the early log-RMS decay slope dropped from **11.3/s** with generic grip strength to **4.8/s** with the profile calibration. These tests characterize this reference collection and do not establish the accuracy of the estimated shell dimensions.
+
+Reproduce the coefficient table with the local reference export, using one directory per service preset and filenames in the form `90-99-1.wav`.
+
+```sh
+uv run Source/tools/fit-cuba-bells.py ~/music/samples/cowbell-cuba-reference/wav --output Source/CubaBells.hpp
+```
+
+Existing profile indices remain valid in saved kits. Hosts that store the profile selector as a normalized value may remap older automation because the selector now offers 43 choices.
 
 ## Dimensions
 

@@ -33,8 +33,16 @@ int main(){
         }
         return sum;
     };
-    double open=tail(0);
-    assert(tail(127)<open*.6);
+    e.setParameterValue(6,0);
+    const double originalOpen=tail(0);
+    assert(tail(127)<originalOpen*.6);
+    for(int slot=0;slot<4;++slot){
+        e.setParameterValue(6,profiles[slot]);
+        const double open=tail(0);
+        // The measured bells ring longer under pressure than Original.
+        assert(tail(127)<open*.75);
+    }
+    e.setParameterValue(6,profiles[0]);
     e.setParameterValue(mapStart,(1+9)*128+20);
     MidiEvent learned{0,3,{176,20,127}};
     e.run(nullptr,out,512,&learned,1);

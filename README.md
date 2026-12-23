@@ -87,7 +87,7 @@ Windows Setup is unsigned. The Mac installer and bundles are ad hoc signed and u
 
 ## First notes
 
-Press **Q W E R T** for open mouth, muted body, open body, muted mouth and choke. Try **N** for a two-bell phrase. Select a numbered position, then click the profile name to choose from 35 shells. The picker and arrows follow alphabetical order, with ES-8 before ES-10. Saved kits keep their original profile numbers. The [full control reference](Source/standalone/PLAY.txt) covers MIDI, kit files and the step editor.
+Press **Q W E R T** for open mouth, muted body, open body, muted mouth and choke. Try **N** for a two-bell phrase. Select a numbered position, then click the profile name to choose from 43 shells. The picker and arrows follow alphabetical order, with ES-8 before ES-10. Saved kits keep their original profile numbers. The [full control reference](Source/standalone/PLAY.txt) covers MIDI, kit files and the step editor.
 
 To try [XY strikes](#playing-by-position), choose **Front**, **Bend** or **Side** and click the shell. For a local build, see [Linux development](#native-linux-development).
 
@@ -128,7 +128,7 @@ scripts/build.sh
 packaging/linux-windows.sh
 ```
 
-The build checks controller routing, strikes, kits and knob ranges. It also compares stereo renders for 60 retained controls and measures alternating strikes on all 35 profiles. The reference tests check calibrated mouth pitches and physical body responses, block size independence and imported model priority. Run `scripts/test.sh` again after changing DSP code. Run `make -C Source render-test` in a graphical session to exercise the shared renderer. To build the Mac installer, copy the generated universal ZIP in `dist/` and `Source/standalone/{font,mesh}.inc` to the same paths in a macOS checkout with submodules. Run `packaging/macos.sh` with Xcode installed. This builds universal VST3s and the installer. Windows and macOS plug-in editors share the standalone software renderer and display it through OpenGL. The Linux editor uses Cairo and bgfx.
+The build checks controller routing, strikes, kits and knob ranges. It also compares stereo renders for 60 retained controls and measures alternating strikes on all 43 profiles. The reference tests check calibrated mouth pitches and physical body responses, block size independence and imported model priority. Run `scripts/test.sh` again after changing DSP code. Run `make -C Source render-test` in a graphical session to exercise the shared renderer. To build the Mac installer, copy the generated universal ZIP in `dist/` and `Source/standalone/{font,mesh}.inc` to the same paths in a macOS checkout with submodules. Run `packaging/macos.sh` with Xcode installed. This builds universal VST3s and the installer. Windows and macOS plug-in editors share the standalone software renderer and display it through OpenGL. The Linux editor uses Cairo and bgfx.
 
 ## Native Linux development
 

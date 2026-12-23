@@ -443,7 +443,9 @@ struct Workshop {
             for(int i=foundry::execution::first;i<foundry::execution::end;i++)write(i,0);
             if(row==5){
                 bell=0;
-                write(6,1);write(160,4);write(163,24);write(171,-5);
+                constexpr int salsaProfiles[]={1,2,5,3};
+                for(int b=0;b<4;b++)write(baseFor(b)+6,salsaProfiles[b]);
+                write(160,4);write(163,24);write(171,-5);
                 for(int i=164;i<=169;i++)write(i,35);
                 write(170,7);
                 for(int b=0;b<4;b++)write(stride*b+31,float(b*23-34));

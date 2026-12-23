@@ -56,6 +56,7 @@ constexpr const char* codes[]={
     "TC-4","CMS 5","CMS 6","CMS 7","HRCH 5","HRCH 7",
     "HRCH 9","ROSA 4","ROSA 5","ROSA 7","ES-12","ES-3",
     "ES-8","ES-14","ES-10","ES-11","ES-17",
+    "C MAM 1","C MAM 2","C MAM 3","C CHA 1","C CHA 2","C CHA 3","C BON 1","C BON 2",
 };
 static_assert(std::size(codes)==bellCount);
 constexpr pm::ui::Slots strip{{446,10,659,46},maxSlots,6};

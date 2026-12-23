@@ -54,12 +54,19 @@ struct ShellSize {
     double stock()const{return length*(width+depth)*wall;}
 };
 #include "ReferenceBells.hpp"
+#include "CubaBells.hpp"
 struct BellProfile {
     const char *name,*tone;
     double hz,seconds,secondMode,spread,lowPair,highGain,highLife,bodyGain,mute,contact;
     ShellSize size;int material=0;bool handheld=false;bool barrio=false;
     const ShellBank* bank=nullptr;
 };
+constexpr BellProfile cubaBell(const char* name,const char* tone,ShellSize size,
+                              int bank,bool handheld=false){
+    const auto& modes=cubaBanks[bank].modes;
+    return {name,tone,modes[0].hz,6.907755/modes[0].loss,1,1,1,1,1,1,.91,.69,
+            size,0,handheld,false,&cubaBanks[bank]};
+}
 constexpr BellProfile bells[]={
     {"Original", "Foundry campana",540,.65,1.487,1,1,1,1,1,1,1,{180,150,78,1}},
     {"LP206A Bongo", "Open mouth / crisp tap",485,.72,1.56,1.095,.94,1.08,.83,1.24,.68,.93,{203.2,145,60,1.897}},
@@ -97,7 +104,16 @@ constexpr BellProfile bells[]={
     {"LP ES-14 Mambo","Shallow shell / beating lows",500,0.392,1,1,1,1,1,1,.91,.69,{203.2,132,48,1.75},0,false,false,&referenceBanks[16]},
     {"LP ES-10 Bongo","Deep / bright high partial",418,1.333,1,1,1,1,1,1,.91,.69,{203.2,145,62,1.75},0,false,false,&referenceBanks[17]},
     {"LP ES-11 Claro","Low, sustained / crisp tip",404,1.439,1,1,1,1,1,1,.91,.69,{184.15,129,59,1.75},0,false,false,&referenceBanks[18]},
-    {"LP ES-17 Big Band","Deep pair / focused body",317,1.155,1,1,1,1,1,1,.91,.69,{209.55,123,66,1.75},0,false,false,&referenceBanks[19]}
+    {"LP ES-17 Big Band","Deep pair / focused body",317,1.155,1,1,1,1,1,1,.91,.69,{209.55,123,66,1.75},0,false,false,&referenceBanks[19]},
+    // Cuba recording fits. Dimensions and mounting are working estimates.
+    cubaBell("Cuba Mambo 1","Low and open / bright body",{216,130,63,1.8},0),
+    cubaBell("Cuba Mambo 2","Low ring / cutting body",{203,124,58,1.8},1),
+    cubaBell("Cuba Mambo 3","Balanced low strike / bright tap",{196,122,58,1.8},2),
+    cubaBell("Cuba Cha Cha 1","Clear high pitch / even decay",{127,94,55,1.75},3),
+    cubaBell("Cuba Cha Cha 2","Short high pair / dry tap",{117,87,52,1.75},4),
+    cubaBell("Cuba Cha Cha 3","High beating pair / short ring",{110,84,48,1.75},5),
+    cubaBell("Cuba Bongo 1","Bright midrange / focused attack",{178,125,62,1.85},6,true),
+    cubaBell("Cuba Bongo 2","Full low strike / bright body",{195,140,67,1.85},7,true),
 };
 constexpr int bellCount=sizeof(bells)/sizeof(bells[0]);
 // Kits and DAW parameters use the original IDs. Only presentation follows
@@ -167,7 +183,7 @@ inline int mountFor(int profile,const float* ext){
     const int mode=int(ext[mountId]);
     return mode==0?int(bells[profile].handheld):mode==3?0:mode;
 }
-constexpr int profiles[]={0,2,5,3,6,7,8,9,10,11,12,13,4};
+constexpr int profiles[]={35,41,38,40,6,7,8,9,10,11,12,13,4};
 constexpr Control globals[]={{"Pattern","pattern","",0,13,0},
     {"Tempo","tempo","bpm",45,240,105},
     {"Clock","clock","",0,2,0},

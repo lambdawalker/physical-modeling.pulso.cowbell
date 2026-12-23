@@ -62,7 +62,7 @@ MIDI notes use the incoming coordinates for their channel.
 For a portable build, extract the entire archive before opening Foundry. Keep the included
 library beside the executable. No DAW, Python or plug-in installation is needed.
 
-Click the profile name to choose any of the 35 shells. The header arrows or left and right
+Click the profile name to choose any of the 43 shells. The header arrows or left and right
 keys step through them alphabetically. Model numbers follow numeric order.
 The 20 new profiles model mouth and body strikes from reference
 recordings. Original restores the Foundry sound. Relative adjustments carry over between shells.

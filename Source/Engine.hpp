@@ -82,7 +82,7 @@ struct Voice {
         mountLoss+=ext[dentId]*.004*1;
         for(unsigned i=0;i<16;i++){
             const double area=handAreaValue*.01;
-            sensitivity[i]=(24.+28.*area)*(1.+.75*std::sin((handY-50)*.03*modeOrder[i]+(handX-50)*.02*(i%3+1)));
+            sensitivity[i]=(fit?fit->gripScale:1.)*(24.+28.*area)*(1.+.75*std::sin((handY-50)*.03*modeOrder[i]+(handX-50)*.02*(i%3+1)));
             damping[i]=std::exp(-std::max(0.,mountLoss+(fit?fast*fit->modes[i].early:0.))/rate);
         }
     }

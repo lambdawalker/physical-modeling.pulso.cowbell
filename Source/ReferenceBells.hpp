@@ -4,7 +4,11 @@
 // Hz, sustained loss (1/s), additional integrated early loss,
 // signed mouth and body excitation at the nominal strike position.
 struct ShellMode { double hz,loss,early,mouth,body; };
-struct ShellBank { ShellMode modes[16]; double mouthNoise,bodyNoise; };
+struct ShellBank {
+    ShellMode modes[16];
+    double mouthNoise,bodyNoise;
+    double gripScale=1.;
+};
 constexpr ShellBank referenceBanks[] = {
     {{ // LP ES-13 Claro
         { 494, 32.73, 0.42,  0.7880,  0.1863},

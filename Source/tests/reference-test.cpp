@@ -43,6 +43,16 @@ static int peak(const std::vector<float>& x){
 
 int main(){
     assert(bells[14].barrio);
+    constexpr int cubaDefault[]={35,41,38,40};
+    {
+        auto rack=std::make_unique<Engine>();
+        assert(slots(rack->a)==4);
+        for(int b=0;b<4;++b)assert(rack->a[baseFor(b)+6]==cubaDefault[b]);
+    }
+    for(int i=0;i<int(std::size(cubaBanks));++i){
+        assert(bells[35+i].bank==&cubaBanks[i]);
+        assert(cubaBanks[i].gripScale>=.35&&cubaBanks[i].gripScale<=1.35);
+    }
     // Dominant mouth tones in 3.2.0, including native material tuning.
     constexpr int pitches[]={540,485,380,318,720,641,689,386,793,335,411,812,350,870,482};
     for(int i=0;i<bellCount;i++){
