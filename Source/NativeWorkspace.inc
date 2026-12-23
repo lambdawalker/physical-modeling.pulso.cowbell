@@ -20,6 +20,9 @@ struct NativeWorkspace {
     std::vector<int> visibleControls;
 
     bool workspaceVisible() const {
+#ifdef PULSO_BROWSER_UI
+        if(pm::ui::browser::sceneOnly)return false;
+#endif
         return !wk.picking&&!wk.keyEditor.open()&&!wk.pointPad.open&&!wk.studioPanel.open&&!wk.compact;
     }
 
