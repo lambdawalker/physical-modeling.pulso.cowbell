@@ -6,7 +6,7 @@
 #include "vendor/pulso/common/include/pm/midi/file.hpp"
 #include "vendor/pulso/common/include/pm/ui/piano.hpp"
 #include "vendor/pulso/common/include/pm/ui/surface_pad.hpp"
-#include "vendor/pulso/common/include/pm/ui/instrument_layout.hpp"
+#include "vendor/pulso/common/include/pm/ui/native_workspace.hpp"
 #include "NativeColors.hpp"
 #ifdef PULSO_BROWSER_UI
 #include "surface-map.hpp"
@@ -129,7 +129,7 @@ class Editor final : public UI {
     bool threeD=true,dragging=false,rotated=false,dirty=true,available=false;
     float strength=0;
 
-    NativeWorkspace native{wk};
+    FoundryWorkspace native{wk};
 #ifdef FOUNDRY_PORTABLE_UI
     SoftwareCanvas overlay;
     SoftwareCanvas::Buffer<uint32_t> filteredScene;
@@ -256,11 +256,11 @@ class Editor final : public UI {
     void uiFocus(bool focus,CrossingMode) override {
         if(!focus){endStudio();wk.studioPanel.blur();}
         if(focus)return;
-        if(native.browserKnob>=0)editParameter(native.browserKnob,false);
-        native.browserKnob=-1;
-        native.workspaceState.search.blur();
-        native.workspaceState.search.point(false);
-        native.workspaceState.handle=pm::ui::WorkspaceInteraction::Handle::None;
+        if(native.drag>=0)editParameter(native.drag,false);
+        native.drag=-1;
+        native.state.search.blur();
+        native.state.search.point(false);
+        native.state.handle=pm::ui::WorkspaceInteraction::Handle::None;
         if(knob>=0)editParameter(knob,false);
         if(wk.micDrag>=0)for(int j:{32,33})editParameter(baseFor(wk.micDrag)+j,false);
         knob=wk.micDrag=wk.strikes.drag=-1;wk.keyEditor.drag=wk.pointPad.drag=-1;wk.pianoDrag=Workshop::idle;dragging=false;
@@ -272,7 +272,7 @@ class Editor final : public UI {
         const bool modified=e.mod&(kModifierControl|kModifierSuper|kModifierAlt);
         const int performanceNote=wk.letter(e.key);
         // A held performance key cannot become search text on auto-repeat.
-        if(e.press&&(performanceNote<0||!held[performanceNote])&&native.searchKey(e.key,modified,find)){
+        if(e.press&&(performanceNote<0||!held[performanceNote])&&native.key(e.key,modified,find,wk.input)){
             repaint();return true;
         }
         if(wk.keyEditor.open()&&e.press){wk.keyEditor.type(pm::ui::editorKey(e.key,kKeyPad0,kKeyPad1,kKeyPadEnter,kKeyPadDecimal,kKeyPadSubtract),wk.input,wk.book(),[&](int i,float v){commit(i,v);});dirty=true;repaint();return true;}
@@ -346,15 +346,16 @@ class Editor final : public UI {
         pm::ui::DialModifiers modifiers(e.press&&e.button==kMouseButtonLeft&&(e.mod&kModifierShift));
         native.canvas=view();
         const int px=e.pos.getX(),py=e.pos.getY();
-        if(!e.press&&(native.browserKnob>=0||native.workspaceState.handle!=pm::ui::WorkspaceInteraction::Handle::None)){
-            if(native.browserKnob>=0)editParameter(native.browserKnob,false);
-            native.browserKnob=-1;native.workspaceState.handle=pm::ui::WorkspaceInteraction::Handle::None;repaint();return true;
+        if(!e.press&&(native.drag>=0||native.state.handle!=pm::ui::WorkspaceInteraction::Handle::None)){
+            if(native.drag>=0)editParameter(native.drag,false);
+            native.drag=-1;native.state.handle=pm::ui::WorkspaceInteraction::Handle::None;repaint();return true;
         }
         if(e.press&&native.workspacePress(px,py,e.button==kMouseButtonRight,[this](int id,float value){commit(id,value);})){
-            if(native.browserKnob>=0)editParameter(native.browserKnob,true);
+            if(native.drag>=0)editParameter(native.drag,true);
             dirty=true;repaint();return true;
         }
-        const auto [x,y]=native.editorPoint(px,py);
+        const auto [x,y]=native.point(px,py,true);
+        if(!e.press)native.release();
         if(wk.studioPanel.mouse(wk.micStrip(),wk.stripVisible(),threeD,x,y,e.press,
                            e.button==kMouseButtonMiddle,e.mod&kModifierShift,e.mod&kModifierControl,
                            [this](int i,float v){writeStudio(i,v);})){
@@ -433,13 +434,9 @@ class Editor final : public UI {
     bool onMotion(const MotionEvent& e) override {
         native.canvas=view();
         const int px=e.pos.getX(),py=e.pos.getY();
-        if(native.pointSearch(px,py))repaint();
-        if(native.workspaceMove(px,py)){dirty=true;repaint();return true;}
-        if(native.browserKnob>=0){
-            const float value=wk.turned(native.browserKnob,py);
-            wk.a[native.browserKnob]=value;preview();setParameterValue(native.browserKnob,value);repaint();return true;
-        }
-        const auto [x,y]=native.editorPoint(px,py);
+        if(native.focusedPointer(px,py))repaint();
+        if(native.move(px,py,[this](int id,float value){wk.a[id]=value;preview();setParameterValue(id,value);})){dirty=true;repaint();return true;}
+        const auto [x,y]=native.point(px,py,true);
         if(wk.studioPanel.move(pose,x,y,[this](int i,float v){writeStudio(i,v);})){
             wk.pickerReady=false;dirty=true;repaint();return true;
         }
@@ -476,8 +473,8 @@ class Editor final : public UI {
     bool onScroll(const ScrollEvent& e) override {
         native.canvas=view();
         const int px=e.pos.getX(),py=e.pos.getY();
-        if(native.workspaceScroll(px,py,e.delta.getY())){repaint();return true;}
-        const auto [x,y]=native.editorPoint(px,py);
+        if(native.scroll(px,py,e.delta.getY())){repaint();return true;}
+        const auto [x,y]=native.point(px,py);
         if(wk.keyEditor.scroll(x,y,e.delta.getY(),e.mod&kModifierControl,e.mod&kModifierShift,wk.book())){dirty=true;repaint();return true;}
         if(wk.scrollControls(x,y,knob<0?e.delta.getY():0)){repaint();return true;}
         if(wk.scrollPiano(x,y,e.delta.getX()?e.delta.getX():e.delta.getY())){repaint();return true;}
@@ -521,7 +518,7 @@ class Editor final : public UI {
 #endif
         };
         if(native.workspaceVisible()){
-            const auto layout=native.workspace();
+            const auto layout=native.layout();
             if(overlay.screen.data.empty()){
                 overlay.density=1;
                 for(auto& face:overlay.faces)face.rebuild(1);
@@ -529,11 +526,12 @@ class Editor final : public UI {
             overlay.screen.resize(canvas.w,canvas.h);
             overlay.fill({0,0,canvas.w,canvas.h},ui::backgroundColor);
             layout.drawPanels(overlay);
-            native.drawWorkspace(overlay,layout);
+            native.drawWorkspace(overlay);
+            upload(overlay.screen,layout.viewerToolbar,layout.viewerToolbar);
             upload(overlay.screen,layout.viewer,layout.viewer);
             upload(overlay.screen,layout.controls,layout.controls);
             for(const auto& region:layout.regions){
-                if(native.workspaceState.browsing()&&&region==&layout.regions[pm::ui::InstrumentLayout::Controls])continue;
+                if(native.state.browsing()&&&region==&layout.regions[pm::ui::InstrumentLayout::Controls])continue;
                 const auto r=region.source;
                 const int x=display.pixel(r.x),y=display.pixel(r.y);
                 const ui::Rect crop{x,y,display.pixel(r.x+r.w)-x,display.pixel(r.y+r.h)-y};
@@ -605,7 +603,7 @@ class Editor final : public UI {
         native.canvas=canvas;
         native.prepareDraw(threeD);
         if(native.workspaceVisible()){
-            const auto layout=native.workspace();
+            const auto layout=native.layout();
             cairo_rectangle_t bounds{0,0,Canvas::width,Canvas::height};
             auto surface=cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,&bounds);
             auto recording=cairo_create(surface);
@@ -626,7 +624,7 @@ class Editor final : public UI {
                 cairo_restore(c);
             }
             cairo_surface_destroy(surface);
-            native.drawWorkspace(g,layout);
+            native.drawWorkspace(g);
         }else
         {
             cairo_translate(c,canvas.x(),canvas.y());
