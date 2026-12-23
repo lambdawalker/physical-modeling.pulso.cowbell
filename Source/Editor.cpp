@@ -6,10 +6,8 @@
 #include "vendor/pulso/common/include/pm/midi/file.hpp"
 #include "vendor/pulso/common/include/pm/ui/piano.hpp"
 #include "vendor/pulso/common/include/pm/ui/surface_pad.hpp"
-#ifndef PULSO_BROWSER_UI
 #include "vendor/pulso/common/include/pm/ui/instrument_layout.hpp"
 #include "NativeColors.hpp"
-#endif
 #ifdef PULSO_BROWSER_UI
 #include "surface-map.hpp"
 #endif
@@ -38,9 +36,7 @@ START_NAMESPACE_DISTRHO
 namespace {
 #include "Controls.hpp"
 #include "Panel.hpp"
-#ifndef PULSO_BROWSER_UI
 #include "NativeWorkspace.inc"
-#endif
 using namespace foundry;
 using Clock=std::chrono::steady_clock;
 #ifdef FOUNDRY_PORTABLE_UI
@@ -51,11 +47,7 @@ struct CairoPainter final : ui::Painter {
     cairo_t* c;
     explicit CairoPainter(cairo_t* context):c(context){}
     static unsigned displayColor(unsigned rgb){
-#ifndef PULSO_BROWSER_UI
         return foundryNativeColor(rgb);
-#else
-        return rgb;
-#endif
     }
     void color(unsigned rgb){
         rgb=displayColor(rgb);
@@ -137,12 +129,10 @@ class Editor final : public UI {
     bool threeD=true,dragging=false,rotated=false,dirty=true,available=false;
     float strength=0;
 
-#ifndef PULSO_BROWSER_UI
     NativeWorkspace native{wk};
 #ifdef FOUNDRY_PORTABLE_UI
     SoftwareCanvas overlay;
     SoftwareCanvas::Buffer<uint32_t> filteredScene;
-#endif
 #endif
 
     int studioEdit=-1;
@@ -266,13 +256,11 @@ class Editor final : public UI {
     void uiFocus(bool focus,CrossingMode) override {
         if(!focus){endStudio();wk.studioPanel.blur();}
         if(focus)return;
-#ifndef PULSO_BROWSER_UI
         if(native.browserKnob>=0)editParameter(native.browserKnob,false);
         native.browserKnob=-1;
         native.workspaceState.search.blur();
         native.workspaceState.search.point(false);
         native.workspaceState.handle=pm::ui::WorkspaceInteraction::Handle::None;
-#endif
         if(knob>=0)editParameter(knob,false);
         if(wk.micDrag>=0)for(int j:{32,33})editParameter(baseFor(wk.micDrag)+j,false);
         knob=wk.micDrag=wk.strikes.drag=-1;wk.keyEditor.drag=wk.pointPad.drag=-1;wk.pianoDrag=Workshop::idle;dragging=false;
@@ -280,7 +268,6 @@ class Editor final : public UI {
         wk.input.cancel();dirty=true;
     }
     bool onKeyboard(const KeyboardEvent& e) override {
-#ifndef PULSO_BROWSER_UI
         const bool find=(e.mod&(kModifierControl|kModifierSuper))&&(e.key=='f'||e.key=='F');
         const bool modified=e.mod&(kModifierControl|kModifierSuper|kModifierAlt);
         const int performanceNote=wk.letter(e.key);
@@ -288,7 +275,6 @@ class Editor final : public UI {
         if(e.press&&(performanceNote<0||!held[performanceNote])&&native.searchKey(e.key,modified,find)){
             repaint();return true;
         }
-#endif
         if(wk.keyEditor.open()&&e.press){wk.keyEditor.type(pm::ui::editorKey(e.key,kKeyPad0,kKeyPad1,kKeyPadEnter,kKeyPadDecimal,kKeyPadSubtract),wk.input,wk.book(),[&](int i,float v){commit(i,v);});dirty=true;repaint();return true;}
         if(e.press&&!wk.input.active()&&wk.stripVisible()&&
            !(e.mod&(kModifierControl|kModifierAlt|kModifierSuper))&&
@@ -358,7 +344,6 @@ class Editor final : public UI {
     }
     bool onMouse(const MouseEvent& e) override {
         pm::ui::DialModifiers modifiers(e.press&&e.button==kMouseButtonLeft&&(e.mod&kModifierShift));
-#ifndef PULSO_BROWSER_UI
         native.canvas=view();
         const int px=e.pos.getX(),py=e.pos.getY();
         if(!e.press&&(native.browserKnob>=0||native.workspaceState.handle!=pm::ui::WorkspaceInteraction::Handle::None)){
@@ -370,9 +355,6 @@ class Editor final : public UI {
             dirty=true;repaint();return true;
         }
         const auto [x,y]=native.editorPoint(px,py);
-#else
-        int x=view().localX(e.pos.getX()),y=view().localY(e.pos.getY());
-#endif
         if(wk.studioPanel.mouse(wk.micStrip(),wk.stripVisible(),threeD,x,y,e.press,
                            e.button==kMouseButtonMiddle,e.mod&kModifierShift,e.mod&kModifierControl,
                            [this](int i,float v){writeStudio(i,v);})){
@@ -449,7 +431,6 @@ class Editor final : public UI {
         return false;
     }
     bool onMotion(const MotionEvent& e) override {
-#ifndef PULSO_BROWSER_UI
         native.canvas=view();
         const int px=e.pos.getX(),py=e.pos.getY();
         if(native.pointSearch(px,py))repaint();
@@ -459,9 +440,6 @@ class Editor final : public UI {
             wk.a[native.browserKnob]=value;preview();setParameterValue(native.browserKnob,value);repaint();return true;
         }
         const auto [x,y]=native.editorPoint(px,py);
-#else
-        int x=view().localX(e.pos.getX()),y=view().localY(e.pos.getY());
-#endif
         if(wk.studioPanel.move(pose,x,y,[this](int i,float v){writeStudio(i,v);})){
             wk.pickerReady=false;dirty=true;repaint();return true;
         }
@@ -496,14 +474,10 @@ class Editor final : public UI {
         downX=x;downY=y;dirty=true;return true;
     }
     bool onScroll(const ScrollEvent& e) override {
-#ifndef PULSO_BROWSER_UI
         native.canvas=view();
         const int px=e.pos.getX(),py=e.pos.getY();
         if(native.workspaceScroll(px,py,e.delta.getY())){repaint();return true;}
         const auto [x,y]=native.editorPoint(px,py);
-#else
-        int x=view().localX(e.pos.getX()),y=view().localY(e.pos.getY());
-#endif
         if(wk.keyEditor.scroll(x,y,e.delta.getY(),e.mod&kModifierControl,e.mod&kModifierShift,wk.book())){dirty=true;repaint();return true;}
         if(wk.scrollControls(x,y,knob<0?e.delta.getY():0)){repaint();return true;}
         if(wk.scrollPiano(x,y,e.delta.getX()?e.delta.getX():e.delta.getY())){repaint();return true;}
@@ -516,34 +490,35 @@ class Editor final : public UI {
     void onDisplay() override {
         auto canvas=view();
         if(canvas.w<2||canvas.h<2)return;
-#ifndef PULSO_BROWSER_UI
         native.canvas=canvas;
         native.prepareDraw(threeD);
-#endif
-#ifndef PULSO_BROWSER_UI
         const double density=threeD&&native.workspaceVisible()?std::max(canvas.scale(),native.sceneRasterScale()):0;
         display.paint(canvas,wk,pose,active,threeD,density);
-#else
-        display.paint(canvas,wk,pose,active,threeD);
-#endif
         auto& screen=display.screen;
-#ifndef PULSO_BROWSER_UI
         constexpr auto background=foundryNativeColor(ui::backgroundColor);
-#else
-        constexpr auto background=ui::backgroundColor;
-#endif
         glClearColor(((background>>16)&255)/255.f,((background>>8)&255)/255.f,(background&255)/255.f,1);
         glClear(GL_COLOR_BUFFER_BIT);
         glDisable(GL_BLEND);
         glMatrixMode(GL_PROJECTION);glLoadIdentity();
         glMatrixMode(GL_MODELVIEW);glLoadIdentity();
-#ifndef PULSO_BROWSER_UI
+#ifdef PULSO_BROWSER_UI
+        // The browser bridge presents one complete BGRA frame.
+        SoftwareCanvas::Buffer<uint32_t> composite,scaled;
+        if(native.workspaceVisible())composite.resize(canvas.w,canvas.h);
+#endif
         auto upload=[&](auto& buffer,ui::Rect src,ui::Rect dst){
             if(src.w<=0||src.h<=0||dst.w<=0||dst.h<=0)return;
+#ifdef PULSO_BROWSER_UI
+            display.resample(buffer,src,scaled,dst.w,dst.h);
+            const int left=std::max(0,-dst.x),right=std::min(dst.w,canvas.w-dst.x);
+            for(int y=std::max(0,-dst.y);right>left&&y<std::min(dst.h,canvas.h-dst.y);++y)
+                std::copy_n(scaled[y]+left,right-left,composite[dst.y+y]+dst.x+left);
+#else
             glRasterPos2f(-1.f+2.f*dst.x/canvas.w,1.f-2.f*dst.y/canvas.h);
             glPixelZoom(float(dst.w)/src.w,-float(dst.h)/src.h);
             glPixelStorei(GL_UNPACK_ROW_LENGTH,buffer.w);
             glDrawPixels(src.w,src.h,0x80E1,GL_UNSIGNED_BYTE,buffer[src.y]+src.x);
+#endif
         };
         if(native.workspaceVisible()){
             const auto layout=native.workspace();
@@ -570,13 +545,15 @@ class Editor final : public UI {
             }
             for(auto r:{layout.controlsToolbar,layout.divider,layout.bottomDivider})upload(overlay.screen,r,r);
         }else{
+#ifndef PULSO_BROWSER_UI
             upload(screen,{0,0,screen.w,screen.h},{canvas.x(),canvas.y(),screen.w,screen.h});
+#endif
         }
-        glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
+#ifdef PULSO_BROWSER_UI
+        auto& frame=native.workspaceVisible()?composite:screen;
+        glDrawPixels(frame.w,frame.h,0x80E1,GL_UNSIGNED_BYTE,frame.data.data());
 #else
-        glRasterPos2f(-1.f+2.f*canvas.x()/canvas.w,1.f-2.f*canvas.y()/canvas.h);
-        glPixelZoom(1,-1);
-        glDrawPixels(screen.w,screen.h,0x80E1 /* BGRA */,GL_UNSIGNED_BYTE,screen.data.data());
+        glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
 #endif
         glPixelZoom(1,1);
         dirty=false;lastFrame=Clock::now();
@@ -625,7 +602,6 @@ class Editor final : public UI {
         CairoPainter g(c);
         cairo_save(c);
         g.color(ui::backgroundColor);cairo_paint(c);
-#ifndef PULSO_BROWSER_UI
         native.canvas=canvas;
         native.prepareDraw(threeD);
         if(native.workspaceVisible()){
@@ -652,7 +628,6 @@ class Editor final : public UI {
             cairo_surface_destroy(surface);
             native.drawWorkspace(g,layout);
         }else
-#endif
         {
             cairo_translate(c,canvas.x(),canvas.y());
             cairo_scale(c,canvas.scale(),canvas.scale());
