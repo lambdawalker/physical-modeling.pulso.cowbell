@@ -85,6 +85,7 @@ void draw(){
     }
     SDL_GetWindowSize(window,&native.canvas.w,&native.canvas.h);
     native.prepareDraw(threeD);
+    native.orient(pose,&wk.rack,false);
     const double deviceScale=std::max(double(surface->w)/native.canvas.w,double(surface->h)/native.canvas.h);
     const double density=threeD&&native.workspaceVisible()?std::max(canvas.scale(),native.sceneRasterScale(deviceScale)):0;
     display.paint(canvas,wk,pose,active,threeD,density);
@@ -154,7 +155,7 @@ int main(int argc,char** argv){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_TIMER))return 1;
     window=SDL_CreateWindow("Foundry   /   Campana",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,Canvas::width,Canvas::height,SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
     if(!window)return 2;
-    SDL_SetWindowMinimumSize(window,560,520);
+    SDL_SetWindowMinimumSize(window,pm::ui::NativeWorkspace::minimumWidth,pm::ui::NativeWorkspace::minimumHeight);
     SDL_AudioSpec format{};format.freq=48000;format.channels=2;format.format=AUDIO_F32SYS;format.samples=256;format.callback=audio;
     synth.studio.options.setup(pm::model::bell,parameterCount+int(pm::dsp::studio::microphone)+int(pm::dsp::studio::extension(maxSlots)));
     synth.activate();

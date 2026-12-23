@@ -489,6 +489,7 @@ class Editor final : public UI {
         if(canvas.w<2||canvas.h<2)return;
         native.canvas=canvas;
         native.prepareDraw(threeD);
+        native.orient(pose,&wk.rack,false);
         const double density=threeD&&native.workspaceVisible()?std::max(canvas.scale(),native.sceneRasterScale()):0;
         display.paint(canvas,wk,pose,active,threeD,density);
         auto& screen=display.screen;
@@ -602,6 +603,7 @@ class Editor final : public UI {
         g.color(ui::backgroundColor);cairo_paint(c);
         native.canvas=canvas;
         native.prepareDraw(threeD);
+        native.orient(pose,&wk.rack,false);
         if(native.workspaceVisible()){
             const auto layout=native.layout();
             cairo_rectangle_t bounds{0,0,Canvas::width,Canvas::height};
@@ -646,7 +648,7 @@ public:
         #ifdef PULSO_BROWSER_UI
         setGeometryConstraints(Canvas::width*3/4,Canvas::height*3/4,true,false,false);
 #else
-        setGeometryConstraints(560,520,false,false,false);
+        setGeometryConstraints(pm::ui::NativeWorkspace::minimumWidth,pm::ui::NativeWorkspace::minimumHeight,false,false,false);
 #endif
         preview();
 #ifndef FOUNDRY_PORTABLE_UI
