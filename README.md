@@ -1,5 +1,7 @@
 # Foundry
 
+[Sound benchmark](benchmark/README.md) · [MIDI and profile mapping](benchmark/cases.json)
+
 **[▶ Play Foundry in your browser](https://lambdawalker.github.io/physical-modeling.pulso.cowbell/play/)** · [Download desktop plug-ins](https://github.com/lambdawalker/physical-modeling.pulso.cowbell/releases/latest)
 
 Play a physically modeled salsa cowbell by choosing **where the stick lands, how hard it hits and when your hand damps the ring**. Front, Bend and Side are three playable areas on one vibrating shell. The classic five keys per bell are still available. Build a rack of up to 13 bells and arrange two-bar phrases.

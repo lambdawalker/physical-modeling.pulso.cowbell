@@ -1,0 +1,195 @@
+{
+  "product": "Foundry",
+  "velocities": [
+    43,
+    85,
+    113
+  ],
+  "takes": [
+    1,
+    2,
+    3
+  ],
+  "rate": 48000,
+  "duration": 2,
+  "note_on": 0.1,
+  "note_off": 0.35,
+  "cases": [
+    {
+      "preset": "hand-percussions-set-1",
+      "source": 90,
+      "note": 60,
+      "reference": "Mambo Bell 1",
+      "gesture": "Mambo 1 mouth",
+      "parameters": {
+        "Bell profile": 35
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-1",
+      "source": 91,
+      "note": 62,
+      "reference": "Mambo Bell 1",
+      "gesture": "Mambo 1 body",
+      "parameters": {
+        "Bell profile": 35
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-2",
+      "source": 90,
+      "note": 60,
+      "reference": "Mambo Bell 2",
+      "gesture": "Mambo 2 mouth",
+      "parameters": {
+        "Bell profile": 36
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-2",
+      "source": 91,
+      "note": 62,
+      "reference": "Mambo Bell 2",
+      "gesture": "Mambo 2 body",
+      "parameters": {
+        "Bell profile": 36
+      },
+      "verified": false
+    },
+    {
+      "preset": "timbales-set-3",
+      "source": 78,
+      "note": 60,
+      "reference": "Mambo bell",
+      "gesture": "Mambo 3 mouth",
+      "parameters": {
+        "Bell profile": 37
+      },
+      "verified": false
+    },
+    {
+      "preset": "timbales-set-3",
+      "source": 79,
+      "note": 62,
+      "reference": "Mambo bell",
+      "gesture": "Mambo 3 body",
+      "parameters": {
+        "Bell profile": 37
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-4",
+      "source": 90,
+      "note": 60,
+      "reference": "Cha Cha Bell 1",
+      "gesture": "Cha Cha 1 mouth",
+      "parameters": {
+        "Bell profile": 38
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-4",
+      "source": 91,
+      "note": 62,
+      "reference": "Cha Cha Bell 1",
+      "gesture": "Cha Cha 1 body",
+      "parameters": {
+        "Bell profile": 38
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-5",
+      "source": 90,
+      "note": 60,
+      "reference": "Cha Cha Bell 2",
+      "gesture": "Cha Cha 2 mouth",
+      "parameters": {
+        "Bell profile": 39
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-5",
+      "source": 91,
+      "note": 62,
+      "reference": "Cha Cha Bell 2",
+      "gesture": "Cha Cha 2 body",
+      "parameters": {
+        "Bell profile": 39
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-6",
+      "source": 90,
+      "note": 60,
+      "reference": "Cha Cha Bell 3",
+      "gesture": "Cha Cha 3 mouth",
+      "parameters": {
+        "Bell profile": 40
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-6",
+      "source": 91,
+      "note": 62,
+      "reference": "Cha Cha Bell 3",
+      "gesture": "Cha Cha 3 body",
+      "parameters": {
+        "Bell profile": 40
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-7",
+      "source": 90,
+      "note": 60,
+      "reference": "Bongo Bell 1",
+      "gesture": "Bongo 1 mouth",
+      "parameters": {
+        "Bell profile": 41
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-7",
+      "source": 91,
+      "note": 62,
+      "reference": "Bongo Bell 1",
+      "gesture": "Bongo 1 body",
+      "parameters": {
+        "Bell profile": 41
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-8",
+      "source": 90,
+      "note": 60,
+      "reference": "Bongo Bell 2",
+      "gesture": "Bongo 2 mouth",
+      "parameters": {
+        "Bell profile": 42
+      },
+      "verified": false
+    },
+    {
+      "preset": "hand-percussions-set-8",
+      "source": 91,
+      "note": 62,
+      "reference": "Bongo Bell 2",
+      "gesture": "Bongo 2 body",
+      "parameters": {
+        "Bell profile": 42
+      },
+      "verified": false
+    }
+  ]
+}
