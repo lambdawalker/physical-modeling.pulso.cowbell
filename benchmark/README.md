@@ -1,15 +1,16 @@
 # Foundry · reference comparison
 
-Lower distances indicate a closer match. A negative change is an improvement.
-Measured 2026-12-26T23:56:51.120068+00:00 · source `c9dda1e29a3c` · plug-in SHA-256 `c2b6241d0e55f748cdbff34f3622be9326cf0e0cf10a8b52417d06e27a899aa5`
+[Explore the nine-axis radar](index.html) · [Reference mapping](cases.json)
+
+Each axis measures a separate gap. The center means a match. The distance below summarizes spectrum, envelope and velocity response only. Stereo measurements are descriptive.
+
+Measured 2026-12-28T18:41:58.410104+00:00 · source `10bd403169c1` · plug-in SHA-256 `c2b6241d0e55f748cdbff34f3622be9326cf0e0cf10a8b52417d06e27a899aa5`
 
 | Reference subset | Cases | Baseline | Current | Change | Spectrum | Envelope | Dynamics (dB) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | provisional | 16 | 0.2571 | 0.2571 | +0.0000 | 0.2878 | 0.2659 | 2.41 |
 
 ## Strokes
-
-144 private takes at velocities 43, 85 and 113. Sorted by distance, largest first. The baseline records the factory stereo mix and the parameters in the mapping. A provisional stroke is a candidate match. Confirm its gesture before adjusting the sound.
 
 Source and VST report MIDI note numbers. Timing and brightness values show reference → VST at velocity 85. The last columns show median differences between reference takes, averaged across velocities. They give context for the mismatch.
 
@@ -34,4 +35,4 @@ Source and VST report MIDI note numbers. Timing and brightness values show refer
 
 ## Reproduce
 
-Run `Pulso/tools/benchmark/run Foundry` from the workspace parent with uv and C++20 available. See `Pulso/docs/benchmark.md` in the neighboring Pulso checkout · [Mapping](cases.json) · [Baseline](baseline.json) · [Checksums](references.json)
+Run `Pulso/tools/benchmark/run Foundry` from the workspace parent with uv and a C++20 compiler available. [Benchmark guide](https://github.com/lambdawalker/physical-modeling.pulso/blob/main/docs/benchmark.md) · [Mapping](cases.json) · [Baseline](baseline.json) · [Checksums](references.json)
