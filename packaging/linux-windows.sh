@@ -16,7 +16,8 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"
 mkdir -p "$root"/{DEBIAN,usr/lib/foundry-cowbell/vst3,usr/share/doc/foundry}
-install -m755 packaging/debian/{config,postinst,postrm} "$root/DEBIAN/"
+install -m755 packaging/debian/config "$root/DEBIAN/"
+sh Source/vendor/pulso/common/tools/build/debian/hooks.sh "$root" Foundry foundry-cowbell "$v"
 install -m644 packaging/debian/templates "$root/DEBIAN/"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: foundry-cowbell
@@ -34,7 +35,7 @@ install -Dm755 Source/standalone/out/Foundry "$root/usr/lib/foundry-cowbell/Foun
 install -Dm644 "$deps/linux/libSDL2-2.0.so" "$root/usr/lib/foundry-cowbell/libSDL2-2.0.so.0"
 ln -s ../lib/foundry-cowbell/Foundry "$root/usr/bin/foundry"
 install -Dm644 packaging/foundry.desktop "$root/usr/share/applications/foundry.desktop"
-cp -r bin/{Foundry,FoundryMulti}.vst3 "$root/usr/lib/foundry-cowbell/vst3/"
+cp -r bin/{Foundry,FoundryMulti}-"$v".vst3 "$root/usr/lib/foundry-cowbell/vst3/"
 cp Source/{fit1.txt,calibrate.py,standalone/PLAY.txt} "$root/usr/share/doc/foundry/"
 notices="$root/usr/share/doc/foundry/copyright"
 cat Source/standalone/out/Foundry.app/Contents/Resources/Notices.txt > "$notices"
@@ -45,4 +46,4 @@ done
 mkdir -p "$root/usr/lib/clap"
 cp bin/{Foundry,FoundryMulti}-"$v".clap "$root/usr/lib/clap/"
 dpkg-deb --root-owner-group --build "$root" "dist/Foundry-${v}-Linux-amd64.deb"
-uv run -m zipfile -c "dist/Foundry-$v-Linux-VST3.zip" bin/{Foundry,FoundryMulti}.vst3 "$notices" Source/{fit1.txt,calibrate.py,standalone/PLAY.txt}
+uv run -m zipfile -c "dist/Foundry-$v-Linux-VST3.zip" bin/{Foundry,FoundryMulti}-"$v".vst3 "$notices" Source/{fit1.txt,calibrate.py,standalone/PLAY.txt}

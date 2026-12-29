@@ -5,7 +5,9 @@
 # ///
 import pedalboard as pb, numpy as np, wave
 from mido import Message
-a=pb.VST3Plugin('../bin/Foundry.vst3')
+from pathlib import Path
+version = Path("../VERSION").read_text().strip()
+a=pb.VST3Plugin(f'../bin/Foundry-{version}.vst3')
 print(a.is_instrument,flush=True)
 for rate in (44100,48000,96000):
     notes=[Message('note_on',note=60,velocity=v,time=t) for t,v in [(0,115),(.75,60),(1,115),(1.375,90),(1.5,70),(1.75,127)]]

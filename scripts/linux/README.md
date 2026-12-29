@@ -7,7 +7,7 @@ Run these scripts from any directory. Paths below assume the repository root. A 
 | `./scripts/linux/setup.sh` | List Debian and Ubuntu packages without changing the machine. Add `--install` to install them with apt. |
 | `./scripts/linux/run.sh` | Build the standalone if missing or source files changed, then launch it. |
 | `./scripts/linux/build.sh` | Rebuild the standalone in `Source/standalone/out/Foundry`. |
-| `./scripts/linux/build.sh vst3` | Build and load-check `bin/Foundry.vst3` and `bin/FoundryMulti.vst3`. |
+| `./scripts/linux/build.sh vst3` | Build and load-check `bin/Foundry-4.0.0.vst3` and `bin/FoundryMulti-4.0.0.vst3`. |
 | `./scripts/linux/build.sh all` | Build the standalone and both plug-ins. |
 | `./scripts/linux/test.sh` | Generate the includes and run the engine, geometry and editor tests without a display. |
 | `./scripts/linux/test.sh --smoke` | Also launch the app with dummy audio and video, play the test sequence and exit. |
