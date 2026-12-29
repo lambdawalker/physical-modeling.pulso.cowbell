@@ -242,6 +242,8 @@ struct Voice {
             std::sqrt(p[19]/60.)*std::sqrt(p[20]/20.)*(1+.006*ext[flexId])*(1+.2*q[ContactPoint]);
         contactSpan=std::clamp(rate*compression,2.,511.);
         contactScale=std::sqrt(p[19]/60.)*hitGain;
+        if(auto shell=reference();shell&&shell->contactExponent!=0)
+            contactScale*=std::pow(std::max(.08,velocity)/.8,shell->contactExponent);
         contactFriction=ext[frictionId]*.01;
         auto geometry=shellSize(p);contactWidth=geometry.width;contactLength=geometry.length;
         pm::engines::strike::ContactMotion motion;

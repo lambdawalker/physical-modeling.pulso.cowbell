@@ -8,6 +8,8 @@ struct ShellBank {
     ShellMode modes[16];
     double mouthNoise,bodyNoise;
     double gripScale=1.;
+    // Power-law correction for transfer of stick speed into shell vibration.
+    double contactExponent=0.;
 };
 constexpr ShellBank referenceBanks[] = {
     {{ // LP ES-13 Claro
