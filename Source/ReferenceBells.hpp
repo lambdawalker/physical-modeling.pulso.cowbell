@@ -10,6 +10,9 @@ struct ShellBank {
     double gripScale=1.;
     // Power-law correction for transfer of stick speed into shell vibration.
     double contactExponent=0.;
+    // The body and lip can harden differently as stick speed rises.
+    // Zero keeps a single transfer law for banks with no body estimate.
+    double bodyExponentOffset=0.;
 };
 constexpr ShellBank referenceBanks[] = {
     {{ // LP ES-13 Claro

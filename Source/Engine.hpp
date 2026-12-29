@@ -214,7 +214,7 @@ struct Voice {
         using namespace foundry::execution;
         Recipe q;for(int f=0;f<Fields;f++)q.v[f]=specs[f].initial;
         if(execution)q=*execution;
-        else if(note==60){q.v[Grip]=100;q.v[ReleaseOn]=0;q.v[CloseOn]=1;q.v[CloseTime]=18;}
+        else if(note==60)q.closeHand();
         const double previousGrip=opening.active?std::clamp(opening.grip+hand,0.,1.):0;
         contacts={};nextContact=contactAge=0;bounce=0;
         handX=q[GripX];handY=q[GripY];handAreaValue=q[GripArea];gripOffset=hand=0;
@@ -242,8 +242,10 @@ struct Voice {
             std::sqrt(p[19]/60.)*std::sqrt(p[20]/20.)*(1+.006*ext[flexId])*(1+.2*q[ContactPoint]);
         contactSpan=std::clamp(rate*compression,2.,511.);
         contactScale=std::sqrt(p[19]/60.)*hitGain;
-        if(auto shell=reference();shell&&shell->contactExponent!=0)
-            contactScale*=std::pow(std::max(.08,velocity)/.8,shell->contactExponent);
+        if(auto shell=reference()){
+            const double exponent=shell->contactExponent+bodyWeight()*shell->bodyExponentOffset;
+            if(exponent!=0)contactScale*=std::pow(std::max(.08,velocity)/.8,exponent);
+        }
         contactFriction=ext[frictionId]*.01;
         auto geometry=shellSize(p);contactWidth=geometry.width;contactLength=geometry.length;
         pm::engines::strike::ContactMotion motion;
@@ -570,6 +572,9 @@ struct Engine {
         constexpr int recipeIndex[]={0,2,1,6,0};
         auto q=book().recipe(recipeIndex[std::clamp(art,0,4)]);
         q.v[Action]=art==4;
+        // The fifth key closes the hand. The open-mouth recipe supplies
+        // location only. Authored MIDI recipes go directly to execute().
+        if(art==4)q.closeHand();
         auto p=a+baseFor(b);
         q.v[Angle]=int(p[9]);q.v[AngleVar]=int(p[13]);
         q.v[VelocityVar]=int(a[Depths::id(::Velocity,b)]);

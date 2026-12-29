@@ -54,6 +54,15 @@ int main(){
  ch->execute(0,q,0,.8,48000);assert(ch->voices[0].bank[0].x==ringing);assert(ch->voices[0].contacts.count==0);
  for(auto& row:ch->voices[0].impacts)for(double x:row)assert(x==0);
  for(int i=0;i<4800;i++)ch->voices[0].tick(48000,1);assert(std::abs(ch->voices[0].opening.grip-.8)<1e-6);
+ // The fifth note on the default map closes the hand even when the
+ // preceding key used an open strike. Its envelope then holds the grip.
+ auto stop=engine();
+ stop->voices[0].configure(48000);
+ stop->hit(0,0,.7,48000);
+ for(int i=0;i<576;++i)stop->voices[0].tick(48000,1);
+ stop->hit(0,4,.9,48000);
+ for(int i=0;i<4800;++i)stop->voices[0].tick(48000,1);
+ assert(stop->voices[0].opening.grip>.99);
  // Legacy choke profiles ignored even explicitly stored zero pressure.
  auto legacy=engine();legacy->executionData.set(ex::profileId(9,ex::Action),2);legacy->executionData.set(ex::profileId(9,ex::Grip),1);
  assert(legacy->book().recipe(9)[ex::Grip]==100&&legacy->book().recipe(9)[ex::CloseTime]==18);

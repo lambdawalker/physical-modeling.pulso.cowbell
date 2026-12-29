@@ -61,6 +61,10 @@ struct Recipe {
  int v[Fields]{};
  int operator[](int f)const{return v[f];}
  void set(int f,double x){if(f>=0&&f<Fields&&std::isfinite(x))v[f]=std::clamp(int(std::lround(x)),specs[f].low,specs[f].high);}
+ void closeHand(){
+  v[Grip]=100;v[GripVar]=0;v[ReleaseOn]=0;
+  v[CloseOn]=1;v[CloseDelay]=0;v[CloseTime]=18;
+ }
  double gripAt(double ms,double start=-1,double from=0)const{
   if(start<0)start=v[Grip];
   if(v[CloseOn]){
@@ -139,7 +143,7 @@ struct Book:pm::play::Book {
   // Old chokes ignored their stored hand fields entirely. Preserve their
   // stopping intent until the new hand recipe has been explicitly saved.
   if(r[Action]&&!extra->v[profileId(index,CloseOn)-first]){
-   r.v[Grip]=100;r.v[ReleaseOn]=0;r.v[CloseOn]=1;r.v[CloseDelay]=0;r.v[CloseTime]=18;
+   r.closeHand();
   }
   return r;
  }
