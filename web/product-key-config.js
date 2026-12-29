@@ -33,6 +33,8 @@ export function mountKeyConfig(root,view,action,on,releasePiano){
  on(window,'message',e=>{
   if(e.source!==frame.contentWindow||e.origin!==location.origin)return;const m=e.data;
   if(m?.type==='foundry-profile-ready'){ready=true;initialize();}
+  // Show the editor once the iframe has replaced its previous draft.
+  else if(m?.type==='foundry-profile-initialized'&&state&&m.note===opened&&!dialog.open)dialog.showModal();
   else if(m?.type==='foundry-profile-close')close();
   else if(m?.type==='foundry-profile-scene-request'&&setDraft(m)){if(m.resetCamera)raw(34);action(35);}
   else if(m?.type==='foundry-profile-pick'&&Number.isFinite(m.x)&&Number.isFinite(m.y)&&setDraft(m)){action(37,m.x,m.y);}
@@ -46,6 +48,5 @@ export function mountKeyConfig(root,view,action,on,releasePiano){
   if(saving){saving=false;if(state.error)send({type:'foundry-profile-error',message:state.error});}
   if(opened!==state.note){opened=state.note;initialize();}
   if(ready&&state.scene&&sceneRevision!==state.scene.revision){sceneRevision=state.scene.revision;send({type:'foundry-profile-scene',scene:state.scene});}
-  if(!dialog.open)dialog.showModal();
  },dispose(){clearTimeout(touch?.timer);dialog.close();dialog.remove();}};
 }

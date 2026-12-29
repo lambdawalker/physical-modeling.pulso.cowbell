@@ -7,6 +7,8 @@ import {createCCAssignment} from './cc-assignment.js';
 import {createKnob,knobGroups} from './knob.js';
 import pairs from './knob-pairs.js';
 import {icon} from './product-icons.js';
+import {bindIconTooltips} from './icon-tooltips.js';
+import {bindPanelFocus} from './panel-focus.js';
 import {mountSurfacePad} from './surface-pad.js';
 import {cameraMemory} from './product-camera.js';
 import {mountKeyConfig} from './product-key-config.js';
@@ -46,6 +48,8 @@ export default async function mountFoundry(plugin,root,options={}){
  <div class="foundry-performance"><div class="landscape-dock-host"></div><section class="piano-dock" aria-label="Performance keyboard"><div class="piano-bar"><button class="octave-down" aria-label="Previous octave">− Octave</button><span class="keyboard-hint">Ctrl-click key to edit · touch: hold</span><button class="octave-up" aria-label="Next octave">+ Octave</button><details><summary>Keyboard settings</summary><div class="piano-tools"><label>First MIDI note <input class="first-note" type="number" min="0" max="127" value="54"></label><label>Velocity <input class="velocity" type="number" min="1" max="127" value="112"></label></div></details></div><div class="piano" aria-label="Piano keyboard"></div></section></div>
  <details class="experimental"><summary>Playing tips</summary><p>Amber center: value. Teal ring: variation. Shift-drag the center to change variation. Ctrl + wheel changes a knob; Ctrl + Shift + wheel changes its variation. Type over the controls or category tabs to search names and categories; Escape clears the search. Shift-drag the 2D map right/left for X variation and up/down for Y variation; the strike point stays fixed. Tap a number to type or a CC badge to assign a controller. Drag the scene to orbit; use Camera controls to zoom on touch screens.</p><p>Search names and categories in the current bell and its microphones, or toggle All slots. Teal superscripts identify the source slot. X/Y and velocity in the performance dock are local audition settings; incoming MIDI keeps its own aim.</p></details>`;
  const node=plugin.audioNode,info=visibleParameters(await node.getParameterInfo(),await node.editorRequest('presentation')),entries=knobGroups(info,pairs),abort=new AbortController();
+ bindIconTooltips(root,abort.signal);
+ const releaseFocus=bindPanelFocus(root);
  const on=(target,type,fn,opts={})=>target.addEventListener(type,fn,{...opts,signal:abort.signal});
  const $=selector=>root.querySelector(selector),portrait=matchMedia('(max-width:900px) and (orientation:portrait)');
  let view,keyboard,keyConfig,studio,recording,workbench,layout,values=[],category='All',selection=-1,workspace,disposed=false;
@@ -131,7 +135,7 @@ export default async function mountFoundry(plugin,root,options={}){
   setAll:value=>{prefs.searchAll=value;save();},
   canClear:()=>dock.querySelector('.surface-popover').hidden
  });
- const aim=mountSurfacePad(dock.firstElementChild,{get:()=>({x:layout?.x,y:layout?.y,face:layout?.face,surfaces:layout?.surfaces||[],spreadX:layout?.spreadX||0,spreadY:layout?.spreadY||0,rotation:layout?.rotation||0,variationShape:layout?.variationShape||0}),position:(x,y)=>action(4,x,y),surface:id=>action(6,id),variation:(x,y)=>action(15,x,y),rotation:v=>action(16,v),variationShape:v=>action(17,v),audition:()=>action(7)});
+ const aim=mountSurfacePad(dock.firstElementChild,{spaceStrike:true,get:()=>({x:layout?.x,y:layout?.y,face:layout?.face,surfaces:layout?.surfaces||[],spreadX:layout?.spreadX||0,spreadY:layout?.spreadY||0,rotation:layout?.rotation||0,variationShape:layout?.variationShape||0}),position:(x,y)=>action(4,x,y),surface:id=>action(6,id),variation:(x,y)=>action(15,x,y),rotation:v=>action(16,v),variationShape:v=>action(17,v),audition:()=>action(7)});
  function placeDock(){workspace?.placePerformanceDock(dock);}
  function buildDock(){aim.update();}
  function updateDock(){aim.update();if(document.activeElement!==$('.velocity'))$('.velocity').value=layout.velocity;}
@@ -180,5 +184,5 @@ export default async function mountFoundry(plugin,root,options={}){
  fitScene();view.setSceneVisible(!root.classList.contains('stage-collapsed'));
  for(const button of root.querySelectorAll('[data-orbit],[data-zoom]'))on(button,'click',()=>{const e=view.editor,scale=view.logicalWidth/1120,x=(e._pulso_ui_scene_x()+e._pulso_ui_scene_width()/2)*scale,y=(e._pulso_ui_scene_y()+e._pulso_ui_scene_height()/2)*scale;if(button.dataset.orbit){e._pulso_ui_mouse(x,y,3,1,0);e._pulso_ui_motion(x+Number(button.dataset.orbit),y,0);e._pulso_ui_mouse(x+Number(button.dataset.orbit),y,3,0,0);}else e._pulso_ui_scroll(x,y,0,Number(button.dataset.zoom),0);});
  on(window,'blur',()=>{keyboard.release();for(const bank of [widgets,dockWidgets,studioWidgets,recordingWidgets,workWidgets])for(const list of bank.values())for(const w of list)w.cancel();});
- return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;searchDispose();memory.dispose();aim.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();workspace.dispose();keyboard.dispose();abort.abort();view.dispose();releaseLayoutStyles();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.replaceChildren();}};
+ return {...view,releasePerformance(){view.releaseKeyboard();keyboard.release();},dispose(){if(disposed)return;disposed=true;releaseFocus();searchDispose();memory.dispose();aim.dispose();keyConfig.dispose();studio.dispose();recording.dispose();workbench.dispose();workspace.dispose();keyboard.dispose();abort.abort();view.dispose();releaseLayoutStyles();stylesheet.remove();document.body.classList.remove('foundry-html');root.classList.remove('foundry-instrument','stage-collapsed','studio-active','custom-key-height');root.style.removeProperty('--piano-height');root.replaceChildren();}};
 }

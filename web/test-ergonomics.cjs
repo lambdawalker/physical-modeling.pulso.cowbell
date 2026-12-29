@@ -46,7 +46,7 @@ module.exports=async function ergonomics(page){
  const values=()=>page.evaluate(async ids=>{const v=await testNode.getParameterValues(false,...ids);return ids.map(id=>v[id].value);},[base,depth]);
  const before=await values();await card.hover();await page.keyboard.down('Control');await page.mouse.wheel(0,-100);await page.keyboard.up('Control');await page.waitForFunction(async({base,v})=>(await testNode.getParameterValues(false,base))[base].value>v,{base,v:before[0]});let after=await values();assert.equal(after[1],before[1]);
  await page.keyboard.down('Control');await page.keyboard.down('Shift');await page.mouse.wheel(0,-100);await page.keyboard.up('Shift');await page.keyboard.up('Control');await page.waitForFunction(async({depth,v})=>(await testNode.getParameterValues(false,depth))[depth].value>v,{depth,v:after[1]});assert.equal((await values())[0],after[0]);
- const variation=page.getByRole('button',{name:'Position variation',exact:true}),close=page.getByRole('button',{name:'Close position variation'});
+ const variation=page.getByRole('button',{name:'Strike variation',exact:true}),close=page.getByRole('button',{name:'Close strike variation'});
  await variation.click();assert(await close.isVisible());await close.click();assert(!(await close.isVisible()));
  await variation.click();await page.locator('.foundry-wordmark').click();assert(!(await close.isVisible()));
  await variation.click();await page.keyboard.press('Escape');assert(!(await close.isVisible()));assert(await variation.evaluate(el=>el===document.activeElement));

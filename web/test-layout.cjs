@@ -47,7 +47,7 @@ const server=http.createServer((req,res)=>{
   const padRoot=page.locator('.gesture-dock .surface-pad'),xInput=padRoot.locator('.surface-x'),yInput=padRoot.locator('.surface-y');
   await xInput.fill('80');await xInput.press('Enter');await yInput.fill('42');await yInput.press('Enter');
   await padRoot.locator('.surface-map').focus();await page.keyboard.press('ArrowRight');assert.equal(await xInput.inputValue(),'81');
-  const settings=padRoot.getByRole('button',{name:'Position variation',exact:true}),closeSettings=padRoot.getByRole('button',{name:'Close position variation'});
+  const settings=padRoot.getByRole('button',{name:'Strike variation',exact:true}),closeSettings=padRoot.getByRole('button',{name:'Close strike variation'});
   const setDepths=async(x,y)=>{await settings.click();for(const [id,value]of [['x',x],['y',y]]){const input=padRoot.locator(`.surface-popover input[data-parameter="${id}"]`);await input.fill(String(value));await input.press('Tab');}await closeSettings.click();};
   const depths=()=>padRoot.locator('.surface-popover input[data-parameter]').evaluateAll(inputs=>['x','y'].map(id=>Number(inputs.find(e=>e.dataset.parameter===id).value)));
   const dragDepths=async(dx,dy)=>{const box=await padRoot.locator('.surface-map').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;await page.mouse.move(x,y);await page.keyboard.down('Shift');await page.mouse.down();await page.keyboard.up('Shift');await page.mouse.move(x+box.width*dx,y+box.height*dy,{steps:4});await page.mouse.up();};

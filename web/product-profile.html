@@ -960,6 +960,7 @@ addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)
   $('#bell').replaceChildren(...e.data.slots.map((s,i)=>new Option('Bell '+(i+1)+' · '+s.name,i+1)));$('#bell').value=model.bell;
   $('.note-badge').textContent=noteName(model.note);$('.note-badge').setAttribute('aria-label','MIDI '+model.note);$('.header-context').textContent='MIDI '+model.note;
   $('#editor').hidden=false;$('#closed-state').hidden=true;
+  parent.postMessage({type:'foundry-profile-initialized',note:model.note},location.origin);
  }else if(e.data.type==='foundry-profile-error'){toast(e.data.message);$('#save').disabled=false;}
  else if(e.data.type==='foundry-profile-request-close')confirmDiscard(()=>closeEditor(true));
 });
